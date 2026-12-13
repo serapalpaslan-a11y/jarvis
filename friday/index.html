@@ -1,0 +1,2620 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FRIDAY">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#07070a">
+<title>FRIDAY</title>
+<style>
+:root{
+  --bg:#07070a; --ink:#fbeef5; --muted:#9a8592; --line:rgba(251,238,245,.10);
+  --gold:#ff5fa2; --ember:#c86bff; --red:#ff4d4d; --ok:#7bd88f; --panel:#0e0e12;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Inter,Roboto,sans-serif}
+body{background:radial-gradient(ellipse 70% 55% at 50% 42%,#1a0c15 0%,#0a0909 55%,var(--bg) 100%)}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+.hidden{display:none!important}
+
+#orb{position:fixed;inset:0;width:100%;height:100%;display:block}
+
+/* Üst çubuk */
+.bar{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:18px;padding:18px 24px;z-index:3}
+.mark{font-weight:300;letter-spacing:.55em;font-size:13px;color:var(--ink);opacity:.85}
+.stat{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--muted);transition:background .3s,box-shadow .3s}
+body[data-state=listening] .dot{background:var(--gold);box-shadow:0 0 10px var(--gold)}
+body[data-state=hearing] .dot{background:var(--gold);box-shadow:0 0 16px var(--gold);animation:blink .6s infinite alternate}
+body[data-state=thinking] .dot{background:var(--ember);box-shadow:0 0 12px var(--ember);animation:blink .35s infinite alternate}
+body[data-state=speaking] .dot{background:#ffd6ea;box-shadow:0 0 14px #ffd6ea}
+body[data-state=error] .dot{background:var(--red)}
+@keyframes blink{to{opacity:.35}}
+.tools{margin-left:auto;display:flex;gap:6px}
+.ib{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--muted);transition:color .2s,background .2s}
+.ib:hover{color:var(--ink);background:rgba(255,255,255,.05)}
+.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+
+/* Konuşma alanı */
+.talk{position:fixed;left:0;right:0;bottom:96px;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 8vw;z-index:2;pointer-events:none}
+.heard{font-size:15px;color:var(--muted);font-style:italic;min-height:1.3em;text-align:center;max-width:760px}
+.reply{font-size:clamp(19px,2.3vw,27px);line-height:1.42;font-weight:350;text-align:center;max-width:860px;color:var(--ink);
+  min-height:1.4em;text-wrap:balance;max-height:4.4em;overflow:hidden}
+.linkcard{pointer-events:auto;margin-top:6px}
+.linkcard a{display:inline-flex;gap:10px;align-items:center;padding:11px 18px;border-radius:14px;border:1px solid rgba(255,95,162,.45);
+  color:var(--gold);text-decoration:none;font-size:15px;background:rgba(255,95,162,.06)}
+.linkcard a:hover{background:rgba(255,95,162,.14)}
+
+/* Yazma çubuğu */
+.typer{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(620px,92vw);display:flex;gap:10px;align-items:center;z-index:3}
+.typer input{flex:1;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:16px;padding:13px 16px;color:var(--ink);font-size:15px;outline:none;transition:border .2s}
+.typer input:focus{border-color:rgba(255,95,162,.5)}
+.round{border:1px solid var(--line);border-radius:50%;width:46px;height:46px}
+body.paused #btnPause{color:var(--red);border-color:rgba(255,77,77,.5)}
+body:not(.paused)[data-state=listening] #btnPause,body:not(.paused)[data-state=hearing] #btnPause{color:var(--gold);border-color:rgba(255,95,162,.5)}
+
+/* Açılış */
+.boot{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  background:radial-gradient(ellipse at 50% 45%,#1c0b17 0%,#07070a 70%);transition:opacity .6s}
+.boot.gone{opacity:0;pointer-events:none}
+.wordmark{font-size:clamp(54px,11vw,128px);font-weight:200;letter-spacing:.42em;margin-right:-.42em;color:var(--ink);
+  text-shadow:0 0 40px rgba(255,95,162,.35);transition:transform .2s,text-shadow .3s;animation:breath 3.5s ease-in-out infinite}
+.wordmark:hover{text-shadow:0 0 60px rgba(255,95,162,.65)}
+@keyframes breath{50%{text-shadow:0 0 70px rgba(255,95,162,.6)}}
+.hint{margin:0;color:var(--muted);font-size:14px;letter-spacing:.06em}
+
+/* Durum listesi */
+.checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px;min-width:min(440px,88vw)}
+.checks li{display:grid;grid-template-columns:14px 150px 1fr;gap:10px;align-items:center;font-size:13.5px}
+.checks b{font-weight:500;color:var(--ink)}
+.checks span{color:var(--muted);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.checks i{width:9px;height:9px;border-radius:50%;background:#333}
+.checks li.wait i{background:var(--gold);animation:blink .5s infinite alternate}
+.checks li.ok i{background:var(--ok)}
+.checks li.warn i{background:var(--gold)}
+.checks li.bad i{background:var(--red)}
+.checks li.bad span{color:#ff9b9b;white-space:normal}
+
+/* Paneller */
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);background:var(--panel);border-left:1px solid var(--line);
+  z-index:8;transform:translateX(105%);transition:transform .35s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column}
+.panel.open{transform:none}
+.phead{display:flex;align-items:center;justify-content:space-between;padding:18px 18px 8px 22px}
+.phead h2{margin:0;font-size:17px;font-weight:500}
+.log{flex:1;overflow-y:auto;padding:8px 22px;display:flex;flex-direction:column;gap:12px}
+.m{font-size:14.5px;line-height:1.45;white-space:pre-wrap}
+.m.user{color:var(--muted)}
+.m.user::before{content:"Sen  ";color:#6a5562;font-size:12px}
+.m.bot::before{content:"FRIDAY  ";color:var(--gold);font-size:12px;letter-spacing:.1em}
+.m.sys{color:#9b9b9b;font-size:12.5px;font-style:italic}
+.m a{color:var(--gold)}
+.ghost{margin:12px 22px 22px;padding:11px;border:1px solid var(--line);border-radius:12px;color:var(--muted)}
+.form{overflow-y:auto;padding:4px 22px 24px;display:flex;flex-direction:column;gap:12px}
+.form h3{margin:14px 0 0;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold);font-weight:500}
+.form label{display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:var(--ink)}
+.form label.row{flex-direction:row;align-items:center;gap:10px}
+.form input,.form select{background:#17171c;border:1px solid var(--line);border-radius:10px;padding:10px 11px;color:var(--ink);font-size:14px;outline:none}
+.form input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold)}
+.form small{color:var(--muted);font-size:12px}
+.form .checks li{grid-template-columns:14px 110px 1fr}
+.meter{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+.meter div{height:6px;border-radius:4px;background:#1d1d22;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--ember));transition:width .08s}
+.btns{display:flex;gap:10px;justify-content:flex-end;margin-top:8px}
+.btns .ghost{margin:0}
+.primary{background:var(--gold);color:#2a0016;border-radius:12px;padding:11px 18px;font-weight:600}
+.form .checks{min-width:0}
+.form .checks li{grid-template-columns:12px 96px minmax(0,1fr);align-items:start}
+.form .checks span{white-space:normal;text-align:left;font-size:12.5px;line-height:1.35;word-break:break-word}
+.form .checks i{margin-top:4px}
+
+.mem{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.mem li{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;font-size:13px;background:#15151a;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.mem li.empty{color:var(--muted);font-style:italic;background:none;border:0;padding:0}
+.mem button{color:var(--muted);font-size:12px}
+.mem button:hover{color:var(--red)}
+.form input[type=range]{padding:0;accent-color:var(--gold);background:none;border:0}
+.val{color:var(--gold);font-size:12px;margin-left:6px}
+body.ptt .dot{background:var(--ember)!important;box-shadow:0 0 18px var(--ember)!important}
+.claudebox{display:flex;flex-direction:column;gap:10px}
+.teach{display:flex;gap:8px;align-items:center}
+.teach .primary{flex:1}
+.ghost.small{margin:0;padding:10px 12px;font-size:13px}
+
+/* Müzik oynatıcı */
+.player{position:fixed;top:72px;right:24px;width:320px;z-index:4;background:rgba(14,14,18,.92);border:1px solid var(--line);border-radius:16px;overflow:hidden;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);backdrop-filter:blur(10px);transition:opacity .3s}
+.player .pv{aspect-ratio:16/9;background:#000}
+.player .pv iframe,.player .pv>div{width:100%;height:100%;display:block;border:0}
+.pinfo{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 12px}
+.ptitle{flex:1;font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinfo .ib{width:32px;height:32px}
+.peq{display:flex;gap:2px;align-items:flex-end;height:14px}
+.peq i{width:3px;background:var(--gold);border-radius:2px;animation:eq 1s ease-in-out infinite}
+.peq i:nth-child(2){animation-delay:.2s}.peq i:nth-child(3){animation-delay:.4s}
+@keyframes eq{0%,100%{height:4px}50%{height:14px}}
+@media (max-width:700px){.player{left:12px;right:12px;width:auto;top:64px}}
+
+.player.win .pv{display:none}
+.player.win .pinfo{padding:12px 8px 12px 14px}
+.player.win .ptitle::after{content:"  · ayrı pencerede";color:var(--muted)}
+.pclick{background:var(--gold);color:#2a0016;border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}
+
+/* ===== iPhone / telefon ===== */
+.phone-only{display:none}
+html.phone .phone-only{display:inline}
+html.phone .desk-only{display:none}
+html.phone,html.phone body{height:100%;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html.phone input,html.phone select{-webkit-user-select:text;user-select:text;font-size:16px!important} /* iOS yakınlaştırmasın */
+html.phone .bar{padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;gap:10px}
+html.phone .mark{font-size:12px;letter-spacing:.4em}
+html.phone .stat{font-size:12px;max-width:52vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html.phone .talk{bottom:calc(env(safe-area-inset-bottom) + 92px);padding:0 22px;gap:8px}
+html.phone .heard{font-size:14px}
+html.phone .reply{font-size:21px;line-height:1.38;max-height:6.9em}
+html.phone .typer{bottom:calc(env(safe-area-inset-bottom) + 14px);width:calc(100vw - 28px)}
+html.phone .typer input{padding:14px 16px;border-radius:18px}
+html.phone #btnPause{width:56px;height:56px;flex:none}
+html.phone #btnPause svg{width:26px;height:26px}
+html.phone .player{top:calc(env(safe-area-inset-top) + 56px);left:12px;right:12px;width:auto}
+html.phone .panel{width:100vw;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+html.phone .wordmark{font-size:clamp(48px,15vw,72px)}
+html.phone .checks{min-width:0;width:calc(100vw - 48px)}
+html.phone .checks li{grid-template-columns:12px 110px minmax(0,1fr)}
+html.phone .boot{padding:0 24px calc(env(safe-area-inset-bottom) + 20px)}
+
+html.phone label.desk-only,html.phone small.desk-only,html.phone div.desk-only{display:none}
+
+</style>
+</head>
+<body data-state="boot">
+<canvas id="orb"></canvas>
+
+<header class="bar">
+  <div class="mark">FRIDAY</div>
+  <div class="stat"><span class="dot"></span><span id="status">Başlatılıyor</span></div>
+  <div class="tools">
+    <button id="btnLog" class="ib" title="Sohbet geçmişi" aria-label="Sohbet geçmişi">
+      <svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg></button>
+    <button id="btnSet" class="ib" title="Ayarlar" aria-label="Ayarlar">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+  </div>
+</header>
+
+<section class="talk">
+  <div id="heard" class="heard"></div>
+  <div id="reply" class="reply"></div>
+  <div id="linkCard" class="linkcard hidden"></div>
+</section>
+
+<div id="player" class="player hidden">
+  <div class="pv"><div id="ytFrame"></div></div>
+  <div class="pinfo">
+    <span class="peq"><i></i><i></i><i></i></span>
+    <span id="pTitle" class="ptitle"></span>
+    <button id="pClick" class="pclick hidden" type="button">▶ Çalmak için tıkla</button>
+    <button id="pPlay" class="ib" title="Durdur / devam" aria-label="Durdur / devam"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <button id="pNext" class="ib" title="Sonraki" aria-label="Sonraki"><svg viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM18 5v14"/></svg></button>
+    <button id="pClose" class="ib" title="Kapat" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+</div>
+
+<form id="typer" class="typer" autocomplete="off">
+  <button type="button" id="btnPause" class="ib round" title="Dinlemeyi durdur / başlat" aria-label="Dinlemeyi durdur">
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <input id="input" placeholder="İstersen buraya da yazabilirsin…" enterkeyhint="send">
+</form>
+
+<!-- Açılış -->
+<div id="boot" class="boot">
+  <button id="btnStart" class="wordmark" type="button">FRIDAY</button>
+  <p id="bootHint" class="hint">Başlatmak için tıklayın</p>
+  <ul id="bootList" class="checks hidden">
+    <li data-k="mic"><i></i><b>Mikrofon</b><span></span></li>
+    <li data-k="ears"><i></i><b>Ses tanıma</b><span></span></li>
+    <li data-k="brain"><i></i><b>Yapay zekâ</b><span></span></li>
+    <li data-k="voice"><i></i><b>Ses</b><span></span></li>
+    <li data-k="net"><i></i><b>Hava durumu / kur servisi</b><span></span></li>
+  </ul>
+</div>
+
+<!-- Sohbet geçmişi -->
+<aside id="logPanel" class="panel">
+  <div class="phead"><h2>Sohbet</h2><button class="ib close" data-close aria-label="Kapat">✕</button></div>
+  <div id="log" class="log"></div>
+  <button id="btnClear" class="ghost">Sohbeti temizle</button>
+</aside>
+
+<!-- Ayarlar -->
+<aside id="setPanel" class="panel">
+  <div class="phead"><h2>Ayarlar</h2><button class="ib close" data-close aria-label="Kapat">✕</button></div>
+  <div class="form">
+    <h3>Sistem durumu</h3>
+    <ul id="diag" class="checks"></ul>
+    <div class="meter desk-only"><span>Mikrofon seviyesi</span><div><i id="meterBar"></i></div></div>
+    <small class="desk-only">Konuşurken çubuk hareket etmiyorsa FRIDAY sesini duymuyor demektir.</small>
+
+    <h3>Dinleme</h3>
+    <label>Konuşma dili
+      <select id="sSpeechLang">
+        <option value="auto">Türkçe + English (otomatik algıla)</option>
+        <option value="tr">Sadece Türkçe</option>
+        <option value="en">English only</option>
+      </select></label>
+    <small>İngilizce konuşursanız İngilizce cevap verir. İsterseniz “İngilizce konuşalım” ya da “Türkçe konuşalım” diyerek de değiştirebilirsiniz.</small>
+    <label>Ne zaman cevap versin?
+      <select id="sListen">
+        <option value="any">Ne söylersem söyleyeyim</option>
+        <option value="friday">Sadece “Friday” deyince</option>
+      </select></label>
+    <div class="teach">
+      <button id="btnTeach" class="primary" type="button">🎙 “Friday” demeyi öğret</button>
+      <button id="btnTeachClear" class="ghost small" type="button">Sıfırla</button>
+    </div>
+    <small id="wakeList"></small>
+    <label class="desk-only">Ses tanıma doğruluğu
+      <select id="sWhisper">
+        <option value="small">Doğru — Türkçeyi iyi anlar (önerilen)</option>
+        <option value="turbo">En doğru — büyük model (~1 GB, güçlü Mac için)</option>
+        <option value="base">Hızlı — daha az doğru</option>
+      </select></label>
+
+    <label class="desk-only">Mikrofon hassasiyeti <span id="sensVal" class="val"></span>
+      <input id="sSens" type="range" min="1" max="10" step="1"></label>
+    <small>FRIDAY seni duymuyorsa artır; ortam sesine cevap veriyorsa azalt.<span class="desk-only"> Ayrıca <b>Boşluk</b> tuşunu basılı tutarak konuşabilir, <b>Esc</b> ile susturabilirsiniz.</span><span class="phone-only"> iPhone'da konuşurken susturmak için 🎙 düğmesine dokunun.</span></small>
+
+    <h3>Yapay zekâ</h3>
+    <label>Beyin
+      <select id="sBrain">
+        <option value="local">Bilgisayarda çalışan — girişsiz</option>
+        <option value="gemini">Akıllı mod — Gemini (ücretsiz anahtar)</option>
+        <option value="claude">Claude — en akıllı (API anahtarı)</option>
+      </select></label>
+    <label id="rowLocal">Model
+      <select id="sLocal">
+        <option value="auto">Otomatik (en akıllısını dener)</option>
+        <option value="Qwen3-8B-q4f16_1-MLC">Qwen3 8B — en akıllı (~5 GB, 16 GB bellek önerilir)</option>
+        <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B — orta</option>
+        <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B — en hızlı</option>
+      </select></label>
+    <label id="rowGemini" class="hidden">Gemini API anahtarı
+      <input id="sGemini" type="password" placeholder="AIza…">
+      <small>aistudio.google.com → “Get API key” (Google hesabıyla bir kez, ücretsiz)</small></label>
+    <div id="rowKey" class="hidden claudebox">
+      <label>Claude API anahtarı
+        <input id="sKey" type="password" placeholder="sk-ant-…"></label>
+      <label>Claude modeli
+        <select id="sClaudeModel">
+          <option value="claude-sonnet-5-5">Sonnet 5.5 — çok akıllı ve hızlı (önerilen)</option>
+          <option value="claude-opus-5-5">Opus 5.5 — en akıllı, biraz daha yavaş ve pahalı</option>
+          <option value="claude-haiku-5-5">Haiku 5.5 — en hızlı ve en ucuz</option>
+        </select></label>
+      <small>Anahtar: console.anthropic.com → API Keys → Create Key. Kullanım başına ücretlidir; en az 5$ kredi yüklenir.</small>
+    </div>
+
+    <h3>Ses</h3>
+    <label>Friday'in sesi
+      <select id="sVoice">
+        <option value="auto">Otomatik — en gerçekçi olanı seç (önerilen)</option>
+        <option value="gemini:Laomedeia">Ultra gerçekçi · Laomedeia — neşeli (Gemini anahtarı gerekir)</option>
+        <option value="gemini:Leda">Ultra gerçekçi · Leda — genç (Gemini anahtarı gerekir)</option>
+        <option value="gemini:Aoede">Ultra gerçekçi · Aoede — sıcak (Gemini anahtarı gerekir)</option>
+        <option value="gemini:Kore">Ultra gerçekçi · Kore — net (Gemini anahtarı gerekir)</option>
+        <option value="natural">Doğal kadın sesi · Emel (Microsoft Edge'de açınca)</option>
+        <option value="system">Cihazın kendi kadın sesi (en hızlı)</option>
+      </select></label>
+    <small>En gerçekçi ses için: Gemini anahtarı gir, ya da FRIDAY'i Microsoft Edge ile aç.</small>
+    <label class="row"><input id="sSpeak" type="checkbox"> Cevapları sesli oku</label>
+
+    <h3>Hafıza</h3>
+    <small>“Bunu hatırla, …” dediğiniz şeyler. Sadece bu bilgisayarda saklanır.</small>
+    <ul id="memList" class="mem"></ul>
+
+    <h3>Müzik</h3>
+    <label>Müzik nerede çalsın?
+      <select id="sMusic">
+        <option value="window">Ayrı küçük pencerede (önerilen, her zaman çalışır)</option>
+        <option value="inapp">FRIDAY'in içinde (YouTube izin verirse)</option>
+      </select></label>
+    <small>İlk seferde Opera “açılır pencere engellendi” derse, adres çubuğundaki simgeye tıklayıp “Her zaman izin ver”i seçin.</small>
+
+    <h3>Sen</h3>
+    <label>Sana nasıl hitap etsin?
+      <input id="sName" placeholder="adını yaz, sana adınla seslensin"></label>
+    <label>Şehrin (hava durumu için)
+      <input id="sCity" placeholder="boş bırakırsan otomatik bulur"></label>
+
+    <div class="btns">
+      <button id="btnReload" class="ghost" type="button">Yeniden başlat</button>
+      <button id="btnSave" class="primary" type="button">Kaydet</button>
+    </div>
+  </div>
+</aside>
+
+<script>
+'use strict';
+/* =====================================================================
+   F.R.I.D.A.Y. v2 — sıfırdan yazıldı
+   Mac + Opera GX (ve Chrome/Safari) için, tek dosya, girişsiz.
+
+   Akış:  Mikrofon → Ses algılama (VAD) → Whisper (yazıya çevirme)
+          → Beceriler (hava, kur, saat, zamanlayıcı, YouTube…) ya da Yapay zekâ
+          → Ses (cümle cümle, hemen konuşur)
+   ===================================================================== */
+
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('friday2.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('friday2.' + k, JSON.stringify(v)); } catch {} }
+};
+const UA0 = navigator.userAgent;
+// iPhone / telefon: Apple'ın kendi ses tanıması, küçük model, dokunarak başlatma
+const IS_IOS = /iPhone|iPad|iPod/i.test(UA0) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_PHONE = IS_IOS || /Android|Mobile/i.test(UA0);
+if (IS_PHONE) document.documentElement.classList.add('phone');
+const DEF = { speechLang: 'auto', musicWhere: IS_PHONE ? 'inapp' : 'window', brain: IS_PHONE ? 'gemini' : 'local', localModel: 'auto', apiKey: '', claudeModel: 'claude-sonnet-5-5', geminiKey: '', voice: 'auto', speak: true,
+  listen: 'any', whisper: 'small', sens: 7, name: '', city: '' };
+const S = Object.assign({}, DEF, store.get('settings', {}));
+if (!store.get('v3', false)) { S.whisper = 'small'; S.localModel = 'auto'; store.set('v3', true); store.set('settings', S); }
+const saveSettings = () => store.set('settings', S);
+let history = store.get('history', []); // [{role:'user'|'assistant', content:string}]
+
+const UA = navigator.userAgent;
+const IS_OPERA = /OPR\/|OPX\/|Opera/i.test(UA);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const hitap = () => S.name || '';
+// FRIDAY "efendim" demez: hitap boşsa kalan ", ." gibi izleri temizle
+function tidy(t) {
+  if (!t) return t;
+  const x = String(t).replace(/\s+,/g, ',').replace(/,\s*([.!?:;])/g, '$1').replace(/,\s*,/g, ',').replace(/^\s*[,;]\s*/, '').replace(/ {2,}/g, ' ').replace(/,\s*$/, '');
+  return x.charAt(0).toLocaleUpperCase('tr') + x.slice(1);
+}
+
+/* =====================================================================
+   ARAYÜZ
+   ===================================================================== */
+let state = 'boot', paused = false, busy = false;
+const LABEL = { listening: () => S.listen === 'any' ? 'Dinliyorum' : '“Friday” de', hearing: () => 'Duyuyorum…',
+  thinking: () => 'Düşünüyorum…', speaking: () => 'Konuşuyor', paused: () => 'Dinleme durduruldu', error: () => 'Hata' };
+function setState(st, label) {
+  state = st;
+  document.body.dataset.state = st;
+  $('#status').textContent = label || (LABEL[st] ? LABEL[st]() : '');
+}
+function showHeard(t) { $('#heard').textContent = t ? '“' + t + '”' : ''; }
+function showReply(t) { $('#reply').textContent = tidy((t || '').replace(/\[\/?(en|tr)\]/g, '')); }
+function showLink(action) {
+  const c = $('#linkCard');
+  if (!action) { c.classList.add('hidden'); c.innerHTML = ''; return; }
+  c.innerHTML = '';
+  const a = document.createElement('a');
+  a.href = action.url; a.target = '_blank'; a.rel = 'noopener';
+  a.textContent = '↗  ' + (action.label || 'Aç');
+  c.appendChild(a); c.classList.remove('hidden');
+}
+function logMsg(role, text, action) {
+  const d = document.createElement('div');
+  d.className = 'm ' + role; d.textContent = tidy((text || '').replace(/\[\/?(en|tr)\]/g, ''));
+  if (action) { const a = document.createElement('a'); a.href = action.url; a.target = '_blank'; a.textContent = ' ↗ ' + (action.label || 'Aç'); d.appendChild(a); }
+  $('#log').appendChild(d); $('#log').scrollTop = 1e9;
+}
+function renderLog() { $('#log').innerHTML = ''; for (const m of history) logMsg(m.role === 'user' ? 'user' : 'bot', m.content); }
+
+// Sistem durumu (hem açılış ekranında hem ayarlarda görünür)
+const DIAG = {};
+const DIAG_NAMES = { mic: 'Mikrofon', ears: 'Ses tanıma', brain: 'Yapay zekâ', voice: 'Ses', net: 'İnternet servisleri' };
+function diag(k, cls, text) {
+  DIAG[k] = { cls, text };
+  const li = document.querySelector(`#bootList li[data-k="${k}"]`);
+  if (li) { li.className = cls; li.querySelector('span').textContent = text; }
+  $('#diag').innerHTML = Object.keys(DIAG_NAMES).map(key => {
+    const d = DIAG[key] || { cls: '', text: '—' };
+    return `<li class="${d.cls}"><i></i><b>${DIAG_NAMES[key]}</b><span title="${(d.text || '').replace(/"/g, '&quot;')}">${d.text || ''}</span></li>`;
+  }).join('');
+}
+
+/* =====================================================================
+   KÜRE (ses seviyesine göre hareket eden parçacık küresi)
+   ===================================================================== */
+const Orb = (() => {
+  const cv = $('#orb'), cx = cv.getContext('2d');
+  const N = 1100, P = [];
+  for (let i = 0; i < N; i++) {
+    const y = 1 - 2 * (i + 0.5) / N, r = Math.sqrt(1 - y * y), th = i * 2.399963;
+    P.push([Math.cos(th) * r, y, Math.sin(th) * r, Math.random() * 6.28]);
+  }
+  let rot = 0, lv = 0, W = 0, H = 0, dpr = 1;
+  const COL = { boot: [150, 115, 140], listening: [255, 95, 162], hearing: [255, 135, 195], thinking: [190, 110, 255],
+    speaking: [255, 214, 236], paused: [120, 100, 115], error: [255, 77, 77] };
+  let col = [150, 115, 140];
+  function resize() { dpr = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; }
+  window.addEventListener('resize', resize); resize();
+  function frame(t) {
+    const target = Math.min(1, currentLevel());
+    lv += (target - lv) * (target > lv ? 0.35 : 0.08);
+    const c = COL[state] || COL.boot;
+    for (let k = 0; k < 3; k++) col[k] += (c[k] - col[k]) * 0.06;
+    const speed = state === 'thinking' ? 0.012 : state === 'speaking' ? 0.006 : 0.0025;
+    rot += speed;
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.clearRect(0, 0, W, H);
+    const R = Math.min(W, H) * 0.2 * (1 + lv * 0.22), ox = W / 2, oy = H * 0.42;
+    const cr = Math.cos(rot), sr = Math.sin(rot), ct = Math.cos(0.35), st = Math.sin(0.35);
+    const time = t / 1000;
+    // iç parıltı
+    const g = cx.createRadialGradient(ox, oy, 0, ox, oy, R * 1.6);
+    g.addColorStop(0, `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${0.10 + lv * 0.25})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    cx.fillStyle = g; cx.fillRect(ox - R * 2, oy - R * 2, R * 4, R * 4);
+    for (const p of P) {
+      const wob = 1 + lv * 0.28 * Math.sin(time * 6 + p[3] * 3 + p[1] * 4) + 0.015 * Math.sin(time * 1.3 + p[3]);
+      let x = p[0] * wob, y = p[1] * wob, z = p[2] * wob;
+      const x1 = x * cr - z * sr, z1 = x * sr + z * cr;
+      const y2 = y * ct - z1 * st, z2 = y * st + z1 * ct;
+      const persp = 1 / (1.9 - z2 * 0.7);
+      const px = ox + x1 * R * persp * 1.4, py = oy + y2 * R * persp * 1.4;
+      const a = Math.max(0.05, (z2 + 1) / 2) * (0.55 + lv * 0.45);
+      const s = (0.6 + (z2 + 1) * 0.75) * (1 + lv * 0.5);
+      cx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${a})`;
+      cx.fillRect(px - s / 2, py - s / 2, s, s);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return {};
+})();
+
+/* =====================================================================
+   MİKROFON + SES ALGILAMA (VAD)
+   ===================================================================== */
+let micLevel = 0;
+const Mic = {
+  stream: null, ctx: null, rate: 16000, onFrame: null,
+  async start() {
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    try { this.ctx = new AudioContext({ sampleRate: 16000 }); } catch { this.ctx = new AudioContext(); }
+    this.rate = this.ctx.sampleRate;
+    const src = this.ctx.createMediaStreamSource(this.stream);
+    const proc = this.ctx.createScriptProcessor(1024, 1, 1);
+    const mute = this.ctx.createGain(); mute.gain.value = 0;
+    src.connect(proc); proc.connect(mute); mute.connect(this.ctx.destination);
+    proc.onaudioprocess = (e) => {
+      const d = e.inputBuffer.getChannelData(0);
+      let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i];
+      const rms = Math.sqrt(s / d.length);
+      micLevel = rms;
+      if (this.onFrame) this.onFrame(d, rms);
+    };
+    try { await this.ctx.resume(); } catch {}
+  },
+  running() { return this.ctx && this.ctx.state === 'running'; }
+};
+// Whisper 16 kHz ister; tarayıcı farklı hızda veriyorsa dönüştür
+function to16k(buf, rate) {
+  if (rate === 16000) return buf;
+  const ratio = rate / 16000, n = Math.floor(buf.length / ratio), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = i * ratio, j = Math.floor(x), f = x - j;
+    out[i] = (buf[j] || 0) * (1 - f) + (buf[j + 1] || 0) * f;
+  }
+  return out;
+}
+const VAD = {
+  on: false, talking: false, seg: [], pre: [], len: 0, voiced: 0, sil: 0, noise: 0.003,
+  frame(d, rms) {
+    if (!this.on) { if (this.talking) this.reset(); return; }
+    const dur = d.length / Mic.rate;
+    const thr = Math.max(0.0015 * (11 - S.sens), this.noise * (2.2 + (10 - S.sens) * 0.2));
+    if (!this.talking) {
+      if (rms < thr) this.noise = this.noise * 0.97 + rms * 0.03;
+      this.pre.push(new Float32Array(d)); if (this.pre.length > 10) this.pre.shift();
+      if (rms < thr * 1.3) return;
+      this.talking = true; this.seg = this.pre; this.pre = []; this.len = 0; this.voiced = 0; this.sil = 0;
+      onSpeechStart();
+    } else this.seg.push(new Float32Array(d));
+    this.len += dur;
+    if (rms >= thr) { this.voiced += dur; this.sil = 0; } else this.sil += dur;
+    if (this.sil > 0.75 || this.len > 15) {
+      const seg = this.seg, voiced = this.voiced;
+      this.reset();
+      if (voiced >= 0.25) {
+        let n = 0; for (const f of seg) n += f.length;
+        const all = new Float32Array(n); let o = 0; for (const f of seg) { all.set(f, o); o += f.length; }
+        onSpeechEnd(to16k(all, Mic.rate));
+      } else onSpeechCancel();
+    }
+  },
+  reset() { this.talking = false; this.seg = []; this.len = 0; this.voiced = 0; this.sil = 0; }
+};
+
+/* =====================================================================
+   IndexedDB önbelleği (dosyadan açılan sayfada modeller tekrar inmesin)
+   ===================================================================== */
+const idbCache = (() => {
+  let dbp;
+  const db = () => dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('friday2-models', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('f');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+  const run = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => {
+    const t = d.transaction('f', mode); const q = fn(t.objectStore('f'));
+    t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+  const key = (k) => typeof k === 'string' ? k : k.url;
+  return {
+    async match(k) { try { const b = await run('readonly', s => s.get(key(k))); return b ? new Response(b) : undefined; } catch { return undefined; } },
+    async put(k, r) { try { const b = await r.blob(); await run('readwrite', s => s.put(b, key(k))); } catch (e) { console.warn(e); } }
+  };
+})();
+
+/* =====================================================================
+   KULAKLAR: Whisper (Opera GX için) ya da tarayıcının kendi tanıması
+   ===================================================================== */
+const Whisper = {
+  asr: null, name: '', lastMs: 0,
+  async load(onPct) {
+    const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3');
+    T.env.allowLocalModels = false;
+    let f16 = false;
+    try { const ad = navigator.gpu && await navigator.gpu.requestAdapter(); f16 = !!(ad && ad.features.has('shader-f16')); } catch {}
+    const size = S.whisper === 'turbo' && navigator.gpu ? 'large-v3-turbo' : (S.whisper === 'base' ? 'base' : 'small');
+    const id = 'onnx-community/whisper-' + size;
+    const files = {};
+    const progress = (p) => {
+      if (p.status === 'progress' && p.total) {
+        files[p.file] = [p.loaded, p.total];
+        let l = 0, t = 0; for (const k in files) { l += files[k][0]; t += files[k][1]; }
+        onPct(Math.round(l / t * 100));
+      }
+    };
+    // Kanıtlanmış ayar: kodlayıcı fp32 (fp16 bazı Mac'lerde boş sonuç veriyor), çözücü q4
+    const tries = [];
+    if (size === 'large-v3-turbo') tries.push({ device: 'webgpu', dtype: { encoder_model: f16 ? 'fp16' : 'fp32', decoder_model_merged: 'q4' } });
+    else {
+      if (navigator.gpu) tries.push({ device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q4' } });
+      tries.push({ device: 'wasm', dtype: 'q8' });
+    }
+    let err;
+    for (const useCache of [true, false]) {
+      T.env.useBrowserCache = false; T.env.useCustomCache = useCache; T.env.customCache = idbCache;
+      for (const t of tries) {
+        try {
+          this.asr = await T.pipeline('automatic-speech-recognition', id, { ...t, progress_callback: progress });
+          // ısınma + sağlık kontrolü: kısa bir sinüs sesiyle modelin gerçekten çalıştığını doğrula
+          await this.asr(new Float32Array(16000), { language: 'turkish', task: 'transcribe' });
+          this.name = id.split('/')[1] + (t.device === 'webgpu' ? ' · ekran kartı' : ' · işlemci');
+          return this.name;
+        } catch (e) { err = e; this.asr = null; console.warn('Whisper', t, e); }
+      }
+    }
+    if (size === 'large-v3-turbo') { S.whisper = 'small'; diag('ears', 'wait', 'En doğru model açılamadı, “doğru” modele geçiliyor…'); return this.load(onPct); }
+    throw err || new Error('Ses tanıma modeli yüklenemedi');
+  },
+  async transcribe(audio, lang = 'tr') {
+    const t0 = performance.now();
+    const out = await this.asr(audio, { language: lang === 'en' ? 'english' : 'turkish', task: 'transcribe' });
+    this.lastMs = Math.round(performance.now() - t0);
+    return ((out && out.text) || '').trim();
+  }
+};
+const Native = {
+  rec: null, on: false, running: false, failed: '',
+  start() { this.on = true; this.go(); },
+  stop() { this.on = false; try { this.rec && this.rec.abort(); } catch {} },
+  go() {
+    if (!this.on || this.running) return;
+    if (!this.rec) {
+      const r = new SR(); r.lang = (S.speechLang === 'en' || (S.speechLang !== 'tr' && convLang === 'en')) ? 'en-GB' : 'tr-TR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
+      r.onstart = () => { this.running = true; };
+      r.onend = () => { this.running = false; if (this.on) setTimeout(() => this.go(), 200); };
+      r.onerror = (e) => {
+        if (IS_PHONE) {
+          if (/not-allowed|service-not-allowed/.test(e.error)) { this.on = false; this.needTap = true; if (!busy) setState('paused', 'Dinlemem için 🎙 düğmesine dokunun'); }
+          else if (e.error === 'network') diag('ears', 'warn', 'Ses tanıma için internet gerekli');
+          return;
+        }
+        if (/not-allowed|service-not-allowed|network|language/.test(e.error)) { this.failed = e.error; this.on = false; switchToWhisper(); }
+      };
+      r.onresult = (ev) => {
+        let interim = '', fin = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const res = ev.results[i];
+          if (res.isFinal) {
+            let best = res[0].transcript; // "Friday" içeren alternatifi tercih et
+            for (let a = 0; a < res.length; a++) if (findFriday(res[a].transcript).found) { best = res[a].transcript; break; }
+            fin += best;
+          } else interim += res[0].transcript;
+        }
+        if (interim) { showHeard(interim); if (state === 'listening') setState('hearing'); }
+        if (fin.trim()) { this.stop(); const f = fin.trim(); onUtterance(f, this.rec && /^en/.test(this.rec.lang) ? 'en' : detectLang(f)); }
+      };
+      this.rec = r;
+    }
+    try { this.rec.start(); } catch {}
+  }
+};
+let earsKind = 'none'; // 'whisper' | 'native' | 'none'
+function earsOn() {
+  if (paused || busy) return;
+  if (earsKind === 'whisper') VAD.on = true;
+  else if (earsKind === 'native') Native.start();
+}
+function earsOff() { VAD.on = false; VAD.reset(); Native.stop(); }
+async function switchToWhisper() {
+  if (earsKind === 'whisper') return;
+  earsKind = 'none'; diag('ears', 'wait', 'Tarayıcı tanıması çalışmadı, Whisper yükleniyor…');
+  try { const n = await Whisper.load(p => diag('ears', 'wait', `İndiriliyor %${p}`)); earsKind = 'whisper'; diag('ears', 'ok', n); backToListening(); }
+  catch (e) { diag('ears', 'bad', 'Yüklenemedi: ' + e.message); }
+}
+
+/* Bas-konuş: Boşluk tuşunu basılı tut, bırakınca dinlemeyi bitir (VAD'ye gerek kalmaz) */
+const PTT = {
+  on: false, buf: [],
+  start() {
+    if (this.on || earsKind !== 'whisper') return;
+    if (busy) { Speaker.stop(); }
+    this.on = true; this.buf = []; VAD.on = false; VAD.reset();
+    document.body.classList.add('ptt'); setState('hearing', 'Konuşun… (bırakınca dinlerim)');
+  },
+  stop() {
+    if (!this.on) return; this.on = false; document.body.classList.remove('ptt');
+    const frames = this.buf; this.buf = [];
+    let n = 0; for (const f of frames) n += f.length;
+    if (n < Mic.rate * 0.3) { backToListening(); return; }
+    const all = new Float32Array(n); let o = 0; for (const f of frames) { all.set(f, o); o += f.length; }
+    const audio = to16k(all, Mic.rate);
+    (async () => { for (let i = 0; i < 60 && busy; i++) await sleep(50); onSpeechEnd(audio); })();
+  }
+};
+
+/* Ses olayları */
+function onSpeechStart() { if (state === 'listening') setState('hearing'); Player.duck(); }
+function onSpeechCancel() { if (state === 'hearing') setState('listening'); Player.unduck(); }
+async function onSpeechEnd(audio) {
+  if (busy) return;
+  earsOff();
+  setState('thinking', 'Anlıyorum…');
+  let text = '', lang = 'tr';
+  try {
+    const mode = S.speechLang || 'auto';
+    if (mode === 'en') { text = cleanAsr(await Whisper.transcribe(audio, 'en')); lang = 'en'; }
+    else if (mode === 'tr') { text = cleanAsr(await Whisper.transcribe(audio, 'tr')); }
+    else if (convLang === 'en') {
+      // İngilizce konuşuyorduk: önce İngilizce dene; anlamsız çıkarsa Türkçe
+      const en = cleanAsr(await Whisper.transcribe(audio, 'en'));
+      if (en && (enScore(en) >= 0.25 || langSwitch(norm(en), en))) { text = en; lang = 'en'; }
+      else { text = cleanAsr(await Whisper.transcribe(audio, 'tr')); lang = 'tr'; }
+    } else {
+      // Türkçe konuşuyorduk: önce Türkçe; çıktı Türkçeye benzemiyorsa İngilizceyi de dene
+      const tr = cleanAsr(await Whisper.transcribe(audio, 'tr'));
+      text = tr;
+      if (tr && detectLang(tr) === 'en') {
+        const en = cleanAsr(await Whisper.transcribe(audio, 'en'));
+        if (en && en.split(' ').length >= 2 && enScore(en) >= 0.3) { text = en; lang = 'en'; }
+      }
+    }
+    diag('ears', 'ok', `${Whisper.name} · ${Whisper.lastMs} ms · ${lang === 'en' ? 'English' : 'Türkçe'}`);
+  } catch (e) { console.warn(e); diag('ears', 'bad', 'Çeviri hatası: ' + e.message); }
+  if (!text) { showHeard(''); backToListening(); return; }
+  onUtterance(text, lang);
+}
+// Whisper'ın sessizlikte uydurduğu kalıpları ele
+const JUNK = /^(altyaz[ıi].*|izlediğiniz için.*|abone ol.*|beğen.*|teşekkürler\.?|teşekkür ederim\.?|müzik\.?|hoşça kalın\.?|görüşmek üzere\.?|thank you\.?|thanks for watching.*|you\.?|bye\.?|\.+|!+|\?+)$/i;
+function cleanAsr(t) {
+  t = (t || '').replace(/\[[^\]]*\]|\([^)]*\)|♪|\*/g, ' ').replace(/\s+/g, ' ').trim();
+  if (t.length < 2 || JUNK.test(t)) return '';
+  return t;
+}
+function backToListening() {
+  Player.unduck();
+  if (paused) { setState('paused'); return; }
+  setState('listening');
+  setTimeout(earsOn, 250);
+}
+
+/* =====================================================================
+   METİN YARDIMCILARI
+   ===================================================================== */
+const norm = (t) => (t || '').toLocaleLowerCase('tr').replace(/['’]/g, '').replace(/[.,!?;:"“”()\-]/g, ' ').replace(/\s+/g, ' ').trim();
+const fold = (w) => w.replace(/ç/g, 'c').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/j/g, 'c');
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+/* --- "Friday" kelimesini tanıma ---
+   Ses tanıma "Friday"i çok farklı yazabiliyor: Carvis, Cervis, Servis, Jarviz, Harvis, Davis, "Jar vis", "Car viz"…
+   1) Kullanıcının öğrettiği biçimler (Ayarlar → "Friday'i öğret") her yerde tanınır.
+   2) Belirgin biçimler (Carv…, Cerv…) her yerde tanınır.
+   3) Sesçe benzeyen biçimler cümlenin başında (ilk 3 kelime) tanınır — gerçek kelimeleri yanlışlıkla yutmasın diye. */
+function pkey(w) {
+  let f = fold(w).replace(/[^a-z]/g, '');
+  const m = f.match(/(nin|yin|in|yi|ye|ya|i|e|a)$/);            // Friday'e, Friday'i, Friday'in…
+  if (m && f.length - m[0].length >= 5) f = f.slice(0, -m[0].length);
+  return f.replace(/^(ph|v|p|b)/, 'f').replace(/^f[iu]r/, 'fr')  // Fıraydey → Fraydey, Praydey → Fraydey
+    .replace(/(ey|ei|ai)$/, 'ay').replace(/(.)\1+/g, '$1');
+}
+const JKEYS = ['friday', 'frayday', 'fraydi', 'fridi'];
+function isFridayStrong(w) {
+  if ((S.wakeVariants || []).includes(w)) return true;
+  const k = pkey(w);
+  return k === 'friday' || k === 'frayday' || /^fr[ae]?[iy]?d[ae]?[iy]$/.test(k);   // Friday, Fraydey, Fraydi, Freydi, Fridey…
+}
+// Gerçek Türkçe kelimeler yanlışlıkla "Friday" sayılmasın
+const REAL_WORD = /^(fırat|firat|fırtına|frenk)$/;
+function isFridayLoose(w) {
+  const k = pkey(w);
+  if (k.length < 4 || k.length > 9 || !k.startsWith('fr') || !k.includes('d')) return false;
+  return JKEYS.some(j => lev(k, j) <= (k.length >= 6 ? 2 : 1));
+}
+// Bulursa: { found, rest, fixed } — fixed: "Friday" doğru yazılmış hali
+function findFriday(text) {
+  const raw = (text || '').trim().split(/\s+/).filter(Boolean);
+  const w = norm(text).split(' ').filter(Boolean);
+  const learned = S.wakeVariants || [];
+  for (let i = 0; i < w.length; i++) {
+    const two = i + 1 < w.length ? w[i] + ' ' + w[i + 1] : null;
+    let len = 0;
+    if (two && learned.includes(two)) len = 2;
+    else if (isFridayStrong(w[i])) len = 1;
+    else if (i < 3 && isFridayLoose(w[i]) && !(REAL_WORD.test(w[i]) && (i > 0 || w.length > 4))) len = 1;
+    else if (two && i < 3 && w[i].length <= 4 && (isFridayStrong(w[i] + w[i + 1]) || isFridayLoose(w[i] + w[i + 1]))) len = 2;
+    if (len) {
+      const src = raw.length === w.length ? raw : w;
+      const rest = src.slice(i + len).join(' ').replace(/^[,.!?:;\s]+/, '');
+      const tail = ((src[i + len - 1] || '').match(/[,.!?:]+$/) || [''])[0];
+      const fixed = [...src.slice(0, i), 'Friday' + tail, ...src.slice(i + len)].join(' ');
+      return { found: true, rest, fixed };
+    }
+  }
+  return { found: false, rest: text, fixed: text };
+}
+function stripFriday(text) { return findFriday(text); }
+
+/* --- "Friday'i öğret": kullanıcının sesiyle "Friday"in nasıl yazıldığını öğren --- */
+const Teach = {
+  on: false, got: [], tries: 0,
+  async start() {
+    if (earsKind === 'none') { showReply('Önce sesli dinlemenin çalışması gerekiyor.'); return; }
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('open'));
+    this.on = true; this.got = []; this.tries = 0;
+    busy = true; earsOff(); Speaker.stop(); setState('speaking');
+    const intro = 'Adımı nasıl söylediğini öğreneyim! Her bip sesinden sonra sadece Friday de.';
+    showReply(intro); await sayNow(intro);
+    busy = false; this.ask();
+  },
+  ask() {
+    chimeShort();
+    showReply(`${this.tries + 1} / 3 — şimdi “Friday” de`);
+    setState('listening', 'Friday de…');
+    setTimeout(earsOn, 350);
+  },
+  async take(raw) {
+    const w = norm(raw).split(' ').filter(Boolean).slice(0, 2);
+    this.tries++;
+    if (w.length) { this.got.push(w[0]); if (w.length === 2) this.got.push(w.join(' ')); }
+    showHeard(raw);
+    busy = true; earsOff(); setState('speaking');
+    if (this.tries < 3) { await sayNow(this.tries === 1 ? 'Tamam, bir kez daha.' : 'Son bir kez.'); busy = false; this.ask(); return; }
+    this.on = false;
+    const good = this.got.filter(x => x && x.length >= 3 && !/^(evet|tamam|hayır|merhaba|selam|bir|bu)$/.test(x));
+    S.wakeVariants = [...new Set([...(S.wakeVariants || []), ...good])].slice(-30);
+    saveSettings(); renderWake();
+    const msg = `Kaptım! Artık Friday dediğinde seni çok daha iyi anlarım.`;
+    showReply(msg); await sayNow(msg);
+    busy = false; backToListening();
+  }
+};
+function chimeShort() {
+  try {
+    const c = outCtx || (outCtx = new AudioContext()), t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = 1046; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.3);
+  } catch {}
+}
+function renderWake() {
+  const el = $('#wakeList'); if (!el) return;
+  const v = S.wakeVariants || [];
+  el.textContent = v.length ? 'Öğrenilen yazımlar: ' + v.join(', ') : 'Ses tanıma “Friday”i yanlış yazıyorsa bu düğmeye basıp 3 kez “Friday” de.';
+}
+
+/* =====================================================================
+   İKİ DİL: Türkçe + İngilizce
+   - Kullanıcı hangi dilde konuşursa FRIDAY o dilde cevap verir.
+   - Türkçe cevabın içindeki İngilizce isimler (Back in Black, AC/DC…) İngilizce sesle okunur.
+   ===================================================================== */
+let convLang = store.get('convLang', 'tr'); // son konuşmanın dili
+const EN_COMMON = new Set(('the a an is are was were be been am what who where when why how which can could would will shall should do does did ' +
+  'you your yours my me mine i it its this that these those please play stop pause next skip song music weather today tomorrow tell show open ' +
+  'turn on off and of to in for with time hello hi hey thanks thank good morning night evening there here about from at by up down out ' +
+  'some any much many more most like want need know think let lets let\'s go make give get set timer remind minutes minute seconds hours hour ' +
+  'yes no not dont don\'t isn\'t what\'s whats it\'s im i\'m youre you\'re we they them our their him her his she he speak english turkish ' +
+  'news price rain hot cold temperature forecast volume louder quieter lower raise resume continue playing joke story call find search').split(' '));
+const TR_COMMON = new Set(('ve bir bu şu o ne mi mı mu mü nasıl hava bugün yarın çal aç söyle bana benim sen ben var yok kaç saat ama için gibi ' +
+  'daha çok en iyi güzel evet hayır tamam merhaba selam teşekkür lütfen nerede neden kim hangi şimdi sonra önce bunu şunu onu olur oldu ' +
+  'misin musun mısın müsün dur durdur devam sonraki sesi kıs biraz hadi peki yani değil').split(' '));
+const enWords = (t) => (t || '').toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean);
+function detectLang(text) {
+  const t = (text || '').toLocaleLowerCase('tr');
+  if (/[çğıöşü]/.test(t)) return 'tr';
+  const w = t.replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(Boolean);
+  let e = 0, r = 0;
+  for (const x of w) { if (EN_COMMON.has(x)) e++; if (TR_COMMON.has(x)) r++; }
+  if (e > r && e >= 1) return 'en';
+  if (r > 0) return 'tr';
+  return w.length && w.every(x => /^[a-z']+$/.test(x)) && w.some(x => /(th|w|x|q|ck|sh|ea|ou|ay|ey)/.test(x)) ? 'en' : 'tr';
+}
+const enScore = (t) => { const w = enWords(t); return w.length ? w.filter(x => EN_COMMON.has(x)).length / w.length : 0; };
+const L = (tr, en) => convLang === 'en' ? en : tr;
+const sirOr = () => S.name || '';
+
+/* --- Türkçe metnin içindeki İngilizce parçaları bul --- */
+let knownEnglish = []; // o an çalan şarkı/sanatçı gibi bilinen İngilizce adlar
+// Bir kelime "kesin İngilizce" mi? (Türkçede de geçen kısa kelimeler — an, on, set, ten… — tek başına sayılmaz)
+const TR_LOOKALIKE = new Set(['an', 'on', 'in', 'a', 'i', 'set', 'ten', 'bin', 'son', 'kim', 'her', 'at', 'go', 'up', 'me', 'he', 'be', 'no', 'not', 'yes', 'bu', 'ok', 'hi', 'some', 'time', 'like']);
+function englishness(tok) {
+  const w = tok.replace(/^[^\wçğıöşüÇĞİÖŞÜ/]+|[^\wçğıöşüÇĞİÖŞÜ/']+$/g, '');
+  if (!w || /[çğıöşüÇĞİÖŞÜİ]/.test(w)) return 0;
+  if (/^[A-Z0-9]{1,5}(\/[A-Z0-9]{1,5})+$/.test(w.replace(/['’].*$/, ''))) return 2; // AC/DC, AC/DC'nin → kesin
+  const l = w.toLowerCase().replace(/'s$/, '').replace(/['’].*$/, '');
+  if (TR_COMMON.has(l)) return 0;
+  if (/(lar|ler|lık|lik|nın|nin|dır|dir|yor|mak|mek)$/.test(l)) return 0;  // Türkçe ekler
+  if (TR_LOOKALIKE.has(l)) return 0.5;                                     // köprü: "Back in Black" içindeki "in"
+  if (EN_COMMON.has(l)) return 1;
+  if (/(th|w|x|q|ck|sh|tion|igh|ou)/.test(l)) return /^[A-Z]/.test(w) ? 2 : 1;
+  return 0;
+}
+function looksEnglishToken(tok) { return englishness(tok) >= 2; }
+// "[en]…[/en]" etiketleri + bilinen adlar + sezgisel tarama → [{lang, text}]
+function splitLang(text, base) {
+  if (base === 'en') return [{ lang: 'en', text: text.replace(/\[\/?(en|tr)\]/g, '') }];
+  let marked = text;
+  for (const k of knownEnglish) if (k && k.length > 2) marked = marked.split(k).join('[en]' + k + '[/en]');
+  marked = marked.replace(/\[en\]\s*\[en\]/g, '[en]').replace(/\[\/en\]\s*\[\/en\]/g, '[/en]');
+  const segs = [];
+  const parts = marked.split(/(\[en\][\s\S]*?\[\/en\])/);
+  for (const p of parts) {
+    if (!p) continue;
+    if (p.startsWith('[en]')) { segs.push({ lang: 'en', text: p.slice(4, -5) }); continue; }
+    // Etiketsiz kısımda İngilizce kelime dizilerini ara: "kesin" bir kelime ya da art arda ≥2 olası İngilizce kelime
+    const toks = p.split(/(\s+)/), words = [];
+    for (const tk of toks) if (!/^\s+$/.test(tk) && tk) words.push({ tk, e: englishness(tk) });
+    for (let i = 0; i < words.length;) {
+      if (words[i].e === 0) { i++; continue; }
+      let j = i; while (j < words.length && words[j].e > 0) j++;
+      let run = words.slice(i, j);
+      while (run.length && run[0].e === 0.5) run = run.slice(1);                 // köprü kelimeler uçta kalmasın
+      while (run.length && run[run.length - 1].e === 0.5) run = run.slice(0, -1);
+      if (run.some(x => x.e >= 2) || run.filter(x => x.e >= 1).length >= 2) run.forEach(x => { x.en = true; });
+      i = j;
+    }
+    let cur = { lang: 'tr', text: '' }, wi = 0;
+    for (const tk of toks) {
+      if (!tk) continue;
+      if (/^\s+$/.test(tk)) { cur.text += tk; continue; }
+      const lang = words[wi++].en ? 'en' : 'tr';
+      if (lang !== cur.lang && cur.text.trim()) { segs.push(cur); cur = { lang, text: '' }; }
+      cur.lang = lang; cur.text += tk;
+    }
+    if (cur.text.trim()) segs.push(cur);
+  }
+  // Tek başına kalan kısa İngilizce "kelimeleri" (ör. "ok") Türkçeye kat; ekleri ayır: "Black'i" → "Black" + "'i"
+  const out = [];
+  for (const s of segs) {
+    let t = s.text;
+    if (s.lang === 'en') {
+      const m = t.match(/^([\s\S]*?)(['’][a-zçğıöşü]+)([^\w]*)$/i);
+      if (m && m[1].trim()) { out.push({ lang: 'en', text: m[1] }); out.push({ lang: 'tr', text: m[2].replace(/['’]/, '') + m[3] }); continue; }
+    }
+    const last = out[out.length - 1];
+    if (last && last.lang === s.lang) last.text += t; else out.push({ lang: s.lang, text: t });
+  }
+  return out.filter(s => s.text.trim());
+}
+const stripTags = (t) => (t || '').replace(/\[\/?(en|tr)\]/g, '');
+
+/* --- İngilizce ses seçimi (Friday'e yakışır: İngiliz aksanlı erkek ses öncelikli) --- */
+function englishVoice() {
+  // FRIDAY: İrlanda aksanlı kadın sesi öncelikli (Edge: Emily · Mac/iPhone: Moira)
+  const en = voices.filter(v => /^en/i.test(v.lang));
+  const fem = /emily|moira|sonia|libby|maisie|kate|serena|fiona|samantha|karen|tessa|victoria|ava|emma|jenny|aria|female/i;
+  return en.find(v => /en-IE/i.test(v.lang) && /natural|online/i.test(v.name) && fem.test(v.name))
+    || en.find(v => /en-IE/i.test(v.lang) && fem.test(v.name)) || en.find(v => /moira/i.test(v.name)) || en.find(v => /en-IE/i.test(v.lang))
+    || en.find(v => /en-GB/i.test(v.lang) && /natural|online/i.test(v.name) && fem.test(v.name)) || en.find(v => fem.test(v.name)) || en[0];
+}
+// Konuşma dilini sesle değiştir: "İngilizce konuşalım", "let's speak English", "Türkçe konuş"
+function langSwitch(n, raw) {
+  const r = (raw || '').toLowerCase();
+  if (/(ingilizce (konuş|konuşalım|cevap ver|devam)|(speak|talk|answer|reply) (in )?english|english please)/.test(n + ' ' + r)) return 'en';
+  if (/(türkçe (konuş|konuşalım|cevap ver|devam)|(speak|talk|answer|reply) (in )?turkish|turkish please)/.test(n + ' ' + r)) return 'tr';
+  return null;
+}
+function setConvLang(l) {
+  if (convLang === l) return;
+  convLang = l; store.set('convLang', l);
+  if (typeof Native !== 'undefined' && Native.rec) { Native.rec.lang = l === 'en' ? 'en-GB' : 'tr-TR'; try { Native.rec.abort(); } catch {} }
+}
+
+/* =====================================================================
+   BECERİLER — yapay zekâya sormadan, anında ve gerçek veriyle
+   ===================================================================== */
+async function getJSON(url, ms = 7000) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+const num = (x, d = 0) => Number(x).toLocaleString('tr-TR', { maximumFractionDigits: d, minimumFractionDigits: d });
+const money = (x) => num(x, Math.abs(x) >= 100 ? 0 : 2); // 4.235 lira / 42,35 lira
+function locative(city) { // İstanbul'da, İzmir'de, Sivas'ta, Tokat'ta
+  const front = /[eiöü][^aeıioöuü]*$/i.test(city), hard = /[fsthçşkp]$/i.test(city);
+  return city + "'" + (hard ? 't' : 'd') + (front ? 'e' : 'a');
+}
+
+/* --- Hava durumu (Open-Meteo, ücretsiz, anahtarsız) --- */
+const WMO = { 0: 'açık ve güneşli', 1: 'çoğunlukla açık', 2: 'parçalı bulutlu', 3: 'kapalı', 45: 'sisli', 48: 'sisli',
+  51: 'hafif çiseleyen', 53: 'çiseleyen', 55: 'yoğun çiseleyen', 56: 'dondurucu çiseleyen', 57: 'dondurucu çiseleyen',
+  61: 'hafif yağmurlu', 63: 'yağmurlu', 65: 'şiddetli yağmurlu', 66: 'dondurucu yağmurlu', 67: 'dondurucu yağmurlu',
+  71: 'hafif karlı', 73: 'karlı', 75: 'yoğun karlı', 77: 'karlı', 80: 'hafif sağanaklı', 81: 'sağanak yağışlı',
+  82: 'şiddetli sağanaklı', 85: 'kar sağanaklı', 86: 'yoğun kar sağanaklı', 95: 'gök gürültülü fırtınalı', 96: 'dolulu fırtınalı', 99: 'dolulu fırtınalı' };
+const WSTOP = new Set(('hava havalar durumu durum nasıl nasil olacak olur bugün yarın öbür gün günü sonra yarından kaç derece mı mi mu mü ' +
+  'var yok yağmur kar yağacak yağar yağıyor şu an şimdi şuan bana söyle söyler misin söylesene için orada burada bizim acaba peki friday ' +
+  'efendim ne ki sıcaklık sıcak soğuk şemsiye almalı miyim lazım yağış rüzgar hafta sonu sabah akşam öğlen gece dışarı dışarıda ' +
+  'bak bakar bakabilir misin hakkında gibi ile ve bir şey hangi kadar çok az durumunu söyle hava durumu tahmini').split(' '));
+const isWeather = (n) => /bu hafta hava|haftalık hava|hava ?durum|hava(lar)? (nasıl|nasil|ne|kaç|soğuk|sıcak|güzel|yağmurlu|karlı|bozuk|açık|kapalı)|kaç derece|sıcaklık kaç|dışarısı (soğuk|sıcak)|şemsiye|yağmur (yağacak|var|yağıyor|yağar)|kar (yağacak|var|yağıyor|yağar)|yağış (var|ihtimali|olacak)/.test(n)
+  && !/(youtube|spotify|şarkı|müzik|video|sesi)/.test(n);
+const GUN = ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'];
+function whichDay(n) {
+  const w = n.split(' ');
+  if (/yarından sonra|öbür gün|ertesi gün/.test(n)) return 2;
+  if (w.some(x => /^yar[ıi]n/.test(x))) return 1;            // yarın, yarınki, yarin…
+  if (/hafta ?sonu/.test(n)) { const d = new Date().getDay(); return d === 6 || d === 0 ? 0 : 6 - d; }
+  for (let i = 0; i < 7; i++) if (w.some(x => x === GUN[i] || x.startsWith(GUN[i] + 'y') || x === GUN[i] + 'ya' || x === GUN[i] + 'ye')) {
+    const diff = (i - new Date().getDay() + 7) % 7; return diff;
+  }
+  return 0;
+}
+async function geocode(name) {
+  try {
+    const g = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=tr&format=json`, 4500);
+    const r = g && g.results && g.results[0];
+    if (r && ((r.population || 0) >= 15000 || /^PPL(A|C)/.test(r.feature_code || ''))) return { name: r.name, lat: r.latitude, lon: r.longitude };
+  } catch {}
+  return null;
+}
+async function homePlace() {
+  if (S.city) { const p = await geocode(S.city); if (p) return p; }
+  const c = store.get('loc', null);
+  if (c && Date.now() - c.t < 6 * 3600e3) return c;
+  try {
+    const g = await getJSON('https://get.geojs.io/v1/ip/geo.json', 4500);
+    if (g && g.latitude) {
+      const tr = g.city ? await geocode(g.city) : null;
+      const fix = { Istanbul: 'İstanbul', Izmir: 'İzmir', Eskisehir: 'Eskişehir', Sanliurfa: 'Şanlıurfa', Mugla: 'Muğla', Canakkale: 'Çanakkale', Diyarbakir: 'Diyarbakır', Kutahya: 'Kütahya', Corum: 'Çorum', Usak: 'Uşak' };
+      const p = { name: (tr && tr.name) || fix[g.city] || g.city || 'Bulunduğunuz yer', lat: +g.latitude, lon: +g.longitude, t: Date.now() };
+      store.set('loc', p); return p;
+    }
+  } catch {}
+  return { name: 'İstanbul', lat: 41.01, lon: 28.97 };
+}
+async function placeIn(text) {
+  const c = [];
+  for (const w of text.replace(/[.,!?;:"“”()]/g, ' ').split(/\s+/).filter(Boolean)) {
+    const base = w.split(/['’]/)[0], low = base.toLocaleLowerCase('tr');
+    if (low.length < 3 || WSTOP.has(low)) continue;
+    c.push(base);
+    if (!/['’]/.test(w)) { const s = base.replace(/(daki|deki|taki|teki|nda|nde|da|de|ta|te)$/i, ''); if (s !== base && s.length >= 3) c.push(s); }
+  }
+  if (!c.length) return null;
+  return (await Promise.all(c.slice(0, 5).map(geocode))).find(Boolean) || null;
+}
+async function weather(text, n) {
+  try {
+    const place = (await placeIn(text)) || (await homePlace());
+    const w = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}` +
+      '&current=temperature_2m,apparent_temperature,weather_code' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=7');
+    if (/bu hafta|haftalık|önümüzdeki günler|hafta boyunca|7 gün|yedi gün/.test(n)) {
+      const d = w.daily, rainy = [], days = d.time || [];
+      for (let i = 0; i < d.weather_code.length; i++) if ((d.precipitation_probability_max || [])[i] >= 50) rainy.push(new Date(Date.now() + i * 864e5).toLocaleDateString('tr-TR', { weekday: 'long' }));
+      const mx = Math.max(...d.temperature_2m_max).toFixed(0), mn = Math.min(...d.temperature_2m_min).toFixed(0);
+      diag('net', 'ok', 'Çalışıyor');
+      return `${locative(place.name)} bu hafta sıcaklıklar ${mn} ile ${mx} derece arasında olacak, ${hitap()}. ` + (rainy.length ? `${rainy.join(', ')} yağış bekleniyor.` : 'Önemli bir yağış beklenmiyor.');
+    }
+    const day = whichDay(n);
+    const dayName = day === 1 ? 'yarın' : day === 2 ? 'öbür gün' : new Date(Date.now() + day * 864e5).toLocaleDateString('tr-TR', { weekday: 'long' }) + ' günü';
+    const d = w.daily, max = Math.round(d.temperature_2m_max[day]), min = Math.round(d.temperature_2m_min[day]);
+    const rain = d.precipitation_probability_max ? d.precipitation_probability_max[day] : null;
+    let out;
+    if (day === 0) {
+      const c = w.current, t = Math.round(c.temperature_2m), feel = Math.round(c.apparent_temperature);
+      out = `${locative(place.name)} şu an ${t} derece ve hava ${WMO[c.weather_code] || 'değişken'}, ${hitap()}.`;
+      if (Math.abs(feel - t) >= 3) out += ` Hissedilen ${feel} derece.`;
+      out += ` Bugün en yüksek ${max}, en düşük ${min} derece.`;
+    } else {
+      out = `${locative(place.name)} ${dayName} hava ${WMO[d.weather_code[day]] || 'değişken'} olacak, ${hitap()}. En yüksek ${max}, en düşük ${min} derece.`;
+    }
+    if (rain != null && rain >= 30) out += ` Yağış ihtimali yüzde ${rain}.`;
+    if (rain != null && rain >= 55) out += ' Şemsiyeni unutma, ıslak kedi gibi dolaşmanı istemem!';
+    else if (max <= 5) out += ' Sıkı giyin, buz gibi!';
+    diag('net', 'ok', 'Çalışıyor');
+    return out;
+  } catch (e) {
+    diag('net', 'bad', 'Ulaşılamadı: ' + e.message);
+    return `Hava durumu servisine şu an ulaşamadım, ${hitap()}. İnternetine bir göz atar mısın?`;
+  }
+}
+
+/* --- Döviz (open.er-api.com, ücretsiz, anahtarsız) --- */
+const CUR = [['dolar', 'USD', 'dolar'], ['euro', 'EUR', 'euro'], ['avro', 'EUR', 'euro'], ['sterlin', 'GBP', 'sterlin'],
+  ['pound', 'GBP', 'sterlin'], ['frank', 'CHF', 'İsviçre frangı'], ['ruble', 'RUB', 'ruble'], ['yen', 'JPY', 'Japon yeni']];
+const isCurrency = (n) => CUR.some(c => n.includes(c[0])) && /(kaç|ne kadar|kur|oldu|lira|fiyat)/.test(n);
+async function currency(n) {
+  try {
+    const R = (await getJSON('https://open.er-api.com/v6/latest/USD')).rates;
+    const t = wordsToDigits(n).replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d)/g, '$1.$2');
+    const found = CUR.filter(c => t.includes(c[0]));
+    const amtM = t.match(/(\d+(?:\.\d+)?)\s*(\S+)/);
+    // "500 lira kaç euro" → liradan dövize
+    const lm = t.match(/(\d+(?:\.\d+)?) ?(?:türk )?lira\S* (?:kaç|ne kadar|kaça)/);
+    if (lm && found.length) {
+      const [, , name] = found[0], code = found[0][1];
+      return `${num(+lm[1], 0)} lira yaklaşık ${money(+lm[1] / (R.TRY / R[code]))} ${name}, ${hitap()}.`;
+    }
+    // "100 dolar kaç lira" ya da "100 dolar kaç euro"
+    if (amtM && found.length && t.indexOf(amtM[0]) < t.indexOf(found[0][0]) + 2) {
+      const amt = +amtM[1], [, from, fname] = found[0];
+      const to = found[1];
+      if (to && to[1] !== from) return `${num(amt)} ${fname} yaklaşık ${money(amt * R[to[1]] / R[from])} ${to[2]}, ${hitap()}.`;
+      return `${num(amt)} ${fname} yaklaşık ${money(amt * R.TRY / R[from])} lira, ${hitap()}.`;
+    }
+    const seen = new Set(), parts = [];
+    for (const [k, code, name] of CUR) if (n.includes(k) && !seen.has(code)) { seen.add(code); parts.push(`1 ${name} ${num(R.TRY / R[code], 2)} lira`); }
+    return `Şu an ${parts.join(', ')}, ${hitap()}.`;
+  } catch { return `Kur servisine şu an ulaşamadım, ${hitap()}.`; }
+}
+
+/* --- Zamanlayıcı --- */
+const NUMW = { bir: 1, iki: 2, üç: 3, dört: 4, beş: 5, altı: 6, yedi: 7, sekiz: 8, dokuz: 9, on: 10, yirmi: 20, otuz: 30,
+  kırk: 40, elli: 50, altmış: 60, yarım: 0.5, çeyrek: 0.25 };
+function duration(n) {
+  const re = /((?:\d+(?:[.,]\d+)?|bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yarım|çeyrek)(?: (?:bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz))?) ?(saniye|sn|dakika|dk|saat)/g;
+  let total = 0, m;
+  while ((m = re.exec(n))) {
+    const v = m[1].split(' ').reduce((a, t) => a + (NUMW[t] != null ? NUMW[t] : (parseFloat(t.replace(',', '.')) || 0)), 0);
+    total += v * ({ saniye: 1, sn: 1, dakika: 60, dk: 60, saat: 3600 }[m[2]]);
+  }
+  return Math.round(total);
+}
+function durText(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return [h && h + ' saat', m && m + ' dakika', x && x + ' saniye'].filter(Boolean).join(' ');
+}
+/* --- Hatırlatıcılar, alarmlar ve zamanlayıcılar (kalıcı: FRIDAY kapanıp açılsa da hatırlanır) --- */
+let reminders = store.get('reminders', []); // {id, at, text}
+const reminderTimers = {};
+function saveReminders() { store.set('reminders', reminders); }
+function armReminder(r) {
+  const ms = r.at - Date.now();
+  if (ms > 2147483000) return; // ~24 günden uzun: sonraki açılışta kurulur
+  clearTimeout(reminderTimers[r.id]);
+  reminderTimers[r.id] = setTimeout(() => fireReminder(r), Math.max(0, ms));
+}
+async function fireReminder(r) {
+  reminders = reminders.filter(x => x.id !== r.id); saveReminders();
+  const late = Date.now() - r.at > 120000;
+  const msg = r.text ? `${hitap() ? hitap() + ', ' : 'Hey, '}hatırlatma: ${r.text}.` : `${hitap() ? hitap() + ', ' : 'Hey, '}süre doldu.`;
+  logMsg('sys', '⏰ ' + (r.text || 'Süre doldu') + (late ? ' (FRIDAY kapalıyken zamanı geçmişti)' : ''));
+  try { if (Notification.permission === 'granted') new Notification('FRIDAY', { body: r.text || 'Süre doldu' }); } catch {}
+  chime();
+  if (busy) { setTimeout(() => sayNow(msg), 4000); return; }
+  busy = true; earsOff(); setState('speaking'); showReply(msg);
+  await sleep(600); await sayNow(msg);
+  busy = false; backToListening();
+}
+function addReminder(at, text) {
+  const r = { id: Date.now() + '' + Math.random().toString(36).slice(2, 6), at, text: text || '' };
+  reminders.push(r); reminders.sort((x, y) => x.at - y.at); saveReminders(); armReminder(r);
+  try { if (Notification.permission === 'default') Notification.requestPermission(); } catch {}
+  return r;
+}
+function startTimer(sec, label) { return addReminder(Date.now() + sec * 1000, label || ''); }
+function chime() {
+  try {
+    const c = outCtx || (outCtx = new AudioContext()), t = c.currentTime;
+    [880, 1175, 1568].forEach((f, i) => {
+      const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.5);
+      o.connect(g).connect(c.destination); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.55);
+    });
+  } catch {}
+}
+const clockText = (ms) => {
+  const d = new Date(ms), now = new Date();
+  const tm = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5);
+  return (days === 0 ? 'bugün ' : days === 1 ? 'yarın ' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) + ' ') + 'saat ' + tm;
+};
+// "saat 19:30'da", "saat 7'de", "akşam 9'da", "sabah 8 buçukta", "yarın sabah 7'de"
+function clockTime(n) {
+  let m = n.match(/(sabah|öğlen|öğleden sonra|akşam|gece)? ?saat (\d{1,2})(?:[:. ](\d{2}))?( buçuk)?/) ||
+          n.match(/(sabah|öğlen|öğleden sonra|akşam|gece) (\d{1,2})(?:[:. ](\d{2}))?( buçuk)?(?:da|de|ta|te|\b)/);
+  if (!m) return null;
+  let h = +m[2], mi = m[3] ? +m[3] : (m[4] ? 30 : 0);
+  if (h > 23 || mi > 59) return null;
+  const part = m[1];
+  if ((part === 'akşam' || part === 'öğleden sonra') && h < 12) h += 12;
+  if (part === 'gece' && h < 5) { /* gece 2 = 02:00 */ } else if (part === 'gece' && h < 12) h += 12;
+  const d = new Date(); d.setSeconds(0, 0); d.setHours(h, mi);
+  if (/yarın/.test(n)) d.setDate(d.getDate() + 1);
+  else if (d.getTime() <= Date.now()) {
+    if (!part && h < 12 && h + 12 < 24) { const d2 = new Date(d); d2.setHours(h + 12); if (d2.getTime() > Date.now()) return d2.getTime(); }
+    d.setDate(d.getDate() + 1);
+  }
+  return d.getTime();
+}
+const REM_DROP = /( |^)(bana|beni|lütfen|friday|efendim|hatırlat|hatırlatır mısın|hatırlatsana|hatırlatma|kur|alarm|sonra|içinde|saat|sabah|öğlen|akşam|gece|yarın|buçuk|buçukta|da|de|ta|te|ki|mısın|misin|diye|olarak|zamanlayıcı|sayaç|geri|sayım)( |$)/g;
+function reminderText(n) {
+  let t = n.replace(/((?:\d+(?:[.,]\d+)?|bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yarım|çeyrek)(?: (?:bir|iki|üç|dört|beş|altı|yedi|sekiz|dokuz))?) ?(saniye|sn|dakika|dk|saat)(lık|lik|luk|lük)?/g, ' ')
+    .replace(/\d{1,2}([:.]\d{2})?(da|de|ta|te)?/g, ' ');
+  for (let i = 0; i < 3; i++) t = t.replace(REM_DROP, ' ');
+  t = t.replace(/\s+/g, ' ').trim();
+  return t.length >= 2 ? t : '';
+}
+async function reminderSkill(n) {
+  if (/(hatırlat|alarm).*(neler|listele|hangi|var mı|ne var)|hatırlatıcılarım|hatırlatmalarım|alarmlarım/.test(n)) {
+    if (!reminders.length) return `Kurulu bir hatırlatıcın yok, ${hitap()}.`;
+    return 'Hatırlatıcıların: ' + reminders.slice(0, 6).map(r => `${clockText(r.at)}${r.text ? ', ' + r.text : ''}`).join('; ') + '.';
+  }
+  if (/(hatırlat|alarm|zamanlayıcı|sayaç).*(sil|iptal|temizle|kaldır)|(sil|iptal et).*(hatırlat|alarm|zamanlayıcı)/.test(n)) {
+    reminders.forEach(r => clearTimeout(reminderTimers[r.id])); const k = reminders.length; reminders = []; saveReminders();
+    return k ? `Tüm hatırlatıcılar silindi, ${hitap()}.` : `Zaten kurulu bir hatırlatıcı yoktu, ${hitap()}.`;
+  }
+  const wants = /(hatırlat|alarm|zamanlayıcı|sayaç|geri sayım|uyandır|sonra haber ver|sonra söyle|sonra beni)/.test(n);
+  if (!wants) return null;
+  const sec = duration(n);
+  let at = null;
+  if (/sonra|zamanlayıcı|sayaç|geri sayım|içinde/.test(n) && sec > 0) at = Date.now() + sec * 1000;
+  else at = clockTime(n);
+  if (!at && sec > 0) at = Date.now() + sec * 1000;
+  if (!at) return `Ne zaman hatırlatayım, ${hitap()}? Örneğin “10 dakika sonra” ya da “saat 19:30'da” diyebilirsin.`;
+  const text = /(zamanlayıcı|sayaç|geri sayım)/.test(n) && !/hatırlat/.test(n) ? '' : reminderText(n);
+  addReminder(at, /alarm|uyandır/.test(n) && !text ? 'alarm' : text);
+  const when = at - Date.now() < 3 * 3600e3 && sec > 0 ? `${durText(Math.round((at - Date.now()) / 1000))} sonra` : clockText(at);
+  return text ? `Tamamdır ${hitap()}, ${when} sana hatırlatacağım: ${text}.` : `Tamamdır ${hitap()}, ${when} haber vereceğim.`;
+}
+
+/* --- Hafıza: kullanıcıyı tanı --- */
+let memory = store.get('memory', []); // ["Doğum günüm 5 Mayıs", ...]
+function saveMemory() { store.set('memory', memory); renderMemory(); }
+function renderMemory() {
+  const el = $('#memList'); if (!el) return;
+  el.innerHTML = memory.length ? '' : '<li class="empty">Henüz bir şey hatırlamıyorum.</li>';
+  memory.forEach((m, i) => { const li = document.createElement('li'); li.textContent = m; const b = document.createElement('button'); b.textContent = '✕'; b.title = 'Unut'; b.onclick = () => { memory.splice(i, 1); saveMemory(); }; li.appendChild(b); el.appendChild(li); });
+}
+function memorySkill(raw, n) {
+  let m = n.match(/^(?:friday )?(?:benim )?ad[ıi]m (\S+)(?: \S+)?(?: (?:dır|dir))?$/) || n.match(/bana (\S+) (?:diye )?(?:hitap et|de|seslen)/);
+  if (m && !/ne|nedir/.test(m[1])) {
+    const name = m[1].charAt(0).toLocaleUpperCase('tr') + m[1].slice(1);
+    S.name = name; saveSettings();
+    return `Memnun oldum ${name}! Artık sana böyle sesleneceğim.`;
+  }
+  if (/(adım ne|benim adım ne|adımı biliyor musun)/.test(n)) return S.name ? `Adın ${S.name}, unutur muyum hiç!` : 'Henüz adını bilmiyorum. “Benim adım …” demen yeterli.';
+  if (/(hakkımda ne biliyorsun|neleri hatırlıyorsun|beni ne kadar tanıyorsun|hafızanda ne var|ne hatırlıyorsun)/.test(n)) {
+    if (!memory.length && !S.name) return `Henüz hakkında pek bir şey bilmiyorum, ${hitap()}. “Bunu hatırla, …” diyerek bana bir şey öğretebilirsin.`;
+    return (S.name ? `Adın ${S.name}. ` : '') + (memory.length ? 'Hatırladıklarım: ' + memory.slice(-8).join('; ') + '.' : '');
+  }
+  if (/(her şeyi unut|hafızanı (sil|temizle)|hatırladıklarını (sil|unut))/.test(n)) { memory = []; saveMemory(); return `Tamam ${hitap()}, hafızamı temizledim.`; }
+  if (/(hatırla|aklında tut|unutma|not et beni|bunu bil)/.test(n) && !/hatırlat/.test(n) && !/(hatırlıyor musun|hatırladın mı)/.test(n)) {
+    let fact = raw.replace(/^(friday[, ]*)/i, '').replace(/(bunu|şunu|şunu da|lütfen)?\s*(hatırla|aklında tut|unutma|bunu bil)[:,]?\s*/i, ' ')
+      .replace(/(olduğunu|olduğumu|diye)\s*$/i, '').replace(/\s+/g, ' ').trim();
+    fact = fact.replace(/^[,:\s]+|[,:\s]+$/g, '');
+    if (fact.length < 3) return `Neyi hatırlamamı istersin, ${hitap()}?`;
+    memory.push(fact.charAt(0).toLocaleUpperCase('tr') + fact.slice(1)); if (memory.length > 60) memory.shift(); saveMemory();
+    return `Aklımda, ${hitap()}.`;
+  }
+  return null;
+}
+function memoryPrompt() {
+  if (!memory.length) return '';
+  return '\nKullanıcı hakkında bildiklerin (kullanıcı söyledi; gerektiğinde kullan):\n' + memory.slice(-25).map(m => '- ' + m).join('\n');
+}
+
+/* --- Notlar ve listeler --- */
+let lists = store.get('lists', {}); // { "alışveriş": ["süt", ...], "notlar": [...] }
+const saveLists = () => store.set('lists', lists);
+function listSkill(raw, n) {
+  const noteM = n.match(/^(?:friday )?(?:bir )?not (?:al|et|düş|yaz)[:,]? (.+)/) || n.match(/^(.+?) diye not (?:al|et|düş)$/);
+  if (noteM) { (lists['notlar'] = lists['notlar'] || []).push(noteM[1]); saveLists(); return `Not aldım, ${hitap()}.`; }
+  if (/(notlarımı|notları) (oku|söyle|göster)|notlarım neler|notlarımda ne var|^notlarım$/.test(n)) {
+    const L = lists['notlar'] || []; return L.length ? 'Notların: ' + L.slice(-8).join('; ') + '.' : `Hiç notun yok, ${hitap()}.`;
+  }
+  if (/(notlarımı|notları) (sil|temizle)/.test(n)) { lists['notlar'] = []; saveLists(); return `Notların silindi, ${hitap()}.`; }
+  const nameOf = () => { const m = n.match(/(\S+) list(?:esine|esini|esinde|esi|eme|emi|emde|eye|eyi|ede|e)\b/); const w = m && m[1]; return w && !/^(benim|bu|şu|o|bir|yapılacaklar)$/.test(w) ? w : (/yapılacak/.test(n) ? 'yapılacaklar' : 'alışveriş'); };
+  if (/list(e|esi|em)\S* .*ekle|ekle .*list|list\S* (ekle|yaz)/.test(n)) {
+    const name = nameOf();
+    let item = n.replace(new RegExp('(^| )' + name + '( |$)', 'g'), ' ').replace(/(\S*list\S*|ekle|ekler misin|eklesene|yaz|bana|lütfen|friday|da|de|benim|bir|şunu)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!item) return `Listeye ne ekleyeyim, ${hitap()}?`;
+    const items = item.split(/ ve |, | ile /).map(x => x.trim()).filter(Boolean);
+    (lists[name] = lists[name] || []).push(...items); saveLists();
+    return `${items.join(', ')} ${name} listesine eklendi, ${hitap()}.`;
+  }
+  if (/list\S* (oku|söyle|göster|neler var|ne var)|list\S* (de|da) ne var|listemde ne var/.test(n)) {
+    const name = nameOf(); const L = lists[name] || [];
+    return L.length ? `${name.charAt(0).toLocaleUpperCase('tr') + name.slice(1)} listen: ${L.join(', ')}.` : `${name} listen boş, ${hitap()}.`;
+  }
+  if (/list\S* (temizle|sil|boşalt)|list\S* (tamamen )?sil/.test(n)) { const name = nameOf(); lists[name] = []; saveLists(); return `${name} listesi temizlendi, ${hitap()}.`; }
+  const rm = n.match(/(.+?) (?:\S+ )?list\S* (?:çıkar|sil)$/);
+  if (rm) { const name = nameOf(); const L = lists[name] || []; const it = rm[1].replace(/^(friday|lütfen) /, '').trim(); const i = L.findIndex(x => x.includes(it) || it.includes(x)); if (i >= 0) { L.splice(i, 1); saveLists(); return `${it} listeden çıkarıldı.`; } }
+  return null;
+}
+
+/* --- Hesap makinesi (Türkçe) --- */
+const NUM_U = { sıfır: 0, bir: 1, iki: 2, üç: 3, dört: 4, beş: 5, altı: 6, yedi: 7, sekiz: 8, dokuz: 9 };
+const NUM_T = { on: 10, yirmi: 20, otuz: 30, kırk: 40, elli: 50, altmış: 60, yetmiş: 70, seksen: 80, doksan: 90 };
+const NUM_M = { yüz: 100, bin: 1000, milyon: 1e6, milyar: 1e9 };
+function wordsToDigits(n) {
+  const w = n.split(' '), out = []; let total = 0, cur = 0, inNum = false;
+  const flush = () => { if (inNum) { out.push(String(total + cur)); total = 0; cur = 0; inNum = false; } };
+  for (const x of w) {
+    if (x in NUM_U) { cur += NUM_U[x]; inNum = true; }
+    else if (x in NUM_T) { cur += NUM_T[x]; inNum = true; }
+    else if (x === 'yüz') { cur = (cur || 1) * 100; inNum = true; }
+    else if (x === 'bin' || x === 'milyon' || x === 'milyar') { total += (cur || 1) * NUM_M[x]; cur = 0; inNum = true; }
+    else { flush(); out.push(x); }
+  }
+  flush();
+  return out.join(' ');
+}
+function evalExpr(src) {
+  const toks = src.match(/\d+(?:\.\d+)?|sqrt|[+\-*/^()]/g); if (!toks) throw 0;
+  let i = 0;
+  const peek = () => toks[i], next = () => toks[i++];
+  const prim = () => {
+    const t = next();
+    if (t === '(') { const v = add(); next(); return v; }
+    if (t === '-') return -prim();
+    if (t === 'sqrt') { const v = prim(); return Math.sqrt(v); }
+    const v = parseFloat(t); if (isNaN(v)) throw 0; return v;
+  };
+  const pow = () => { let v = prim(); while (peek() === '^') { next(); v = Math.pow(v, prim()); } return v; };
+  const mul = () => { let v = pow(); while (peek() === '*' || peek() === '/') { const o = next(), r = pow(); v = o === '*' ? v * r : v / r; } return v; };
+  const add = () => { let v = mul(); while (peek() === '+' || peek() === '-') { const o = next(), r = mul(); v = o === '+' ? v + r : v - r; } return v; };
+  const v = add(); if (i < toks.length) throw 0; return v;
+}
+function calcSkill(n) {
+  let t = wordsToDigits(n).replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d)/g, '$1.$2');
+  // "200'ün yüzde 18'i"
+  let m = t.match(/(\d+(?:\.\d+)?)\S* yüzde (\d+(?:\.\d+)?)/) || t.match(/yüzde (\d+(?:\.\d+)?)\S* (\d+(?:\.\d+)?)/);
+  if (m && /yüzde/.test(t)) {
+    const [a, b] = t.indexOf('yüzde') > t.indexOf(m[1]) ? [+m[1], +m[2]] : [+m[2], +m[1]];
+    return `${num(a)} sayısının yüzde ${num(b)}'i ${num(a * b / 100, 2).replace(/,00$/, '')}, ${hitap()}.`;
+  }
+  if (!/(artı|eksi|çarpı|kere|bölü|üssü|karekök|kare kökü|[+*/^x×÷]|\d - \d)/.test(t)) return null;
+  if (!/\d/.test(t)) return null;
+  const expr = t.replace(/karekökü|kare kökü|karekök/g, ' sqrt ').replace(/artı/g, '+').replace(/eksi/g, '-').replace(/çarpı|kere|×| x /g, '*')
+    .replace(/bölü|÷/g, '/').replace(/üssü/g, '^').replace(/(\d+)\S*(?= sqrt)/g, '$1').replace(/[^\d.+\-*/^()sqrt ]/g, ' ').replace(/\s+/g, ' ').trim();
+  try {
+    const v = evalExpr(expr.replace(/(\d+) sqrt/, 'sqrt $1'));
+    if (!isFinite(v)) return `Sıfıra bölme tanımsız, ${hitap()}.`;
+    return `Sonuç ${num(v, Math.abs(v) < 1000 && v % 1 ? 4 : 2).replace(/,?0+$/, '')}, ${hitap()}.`;
+  } catch { return null; }
+}
+
+/* --- Haber bülteni (GDELT, anahtarsız) --- */
+async function newsSkill(n) {
+  if (!/(haberler|haberleri|gündem|son dakika|neler oluyor|ne oluyor dünyada|haber var mı|bugünün haberleri|haber bülteni)/.test(n)) return null;
+  const topic = (n.match(/(ekonomi|spor|futbol|teknoloji|bilim|dünya|siyaset|sağlık|oyun|borsa|magazin|hava)\S* haber/) || [])[1];
+  const about = (n.match(/(.+?) (?:ile ilgili|hakkında|hakkındaki) haber/) || [])[1];
+  const kw = about ? about.replace(/^(friday|bana) /, '') : topic || '';
+  const q = (kw ? `"${kw}" ` : '') + 'sourcelang:turkish' + (kw ? '' : ' sourcecountry:TU');
+  try {
+    const r = await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=25&format=json&sort=datedesc&timespan=1d`, { signal: AbortSignal.timeout(7000) });
+    const j = JSON.parse(await r.text());
+    const seen = []; const titles = [];
+    for (const a of (j.articles || [])) {
+      const t = (a.title || '').replace(/\s+[-|–]\s+[^-|–]+$/, '').trim();
+      const key = norm(t).slice(0, 40);
+      if (t.length < 20 || seen.some(s => s === key)) continue;
+      seen.push(key); titles.push(t); if (titles.length >= 5) break;
+    }
+    if (!titles.length) return `Şu an ${kw ? kw + ' ile ilgili ' : ''}yeni bir haber bulamadım, ${hitap()}.`;
+    return `${kw ? kw.charAt(0).toLocaleUpperCase('tr') + kw.slice(1) + ' ile ilgili son' : 'Gündemden son'} başlıklar, ${hitap()}: ` + titles.map(t => t.replace(/[.!?]+$/, '')).join('. ') + '.';
+  } catch { return `Haber servisine şu an ulaşamadım, ${hitap()}.`; }
+}
+
+/* --- Yardım --- */
+const HELP = () => `Neler mi? Çok şey! Her soruyu cevaplarım, gerekirse internette araştırırım. Hava durumu, döviz, gündem ve hesap işleri bende. Hatırlatıcı ve alarm kurarım, not alırım, alışveriş listeni tutarım. “Bunu hatırla” dersen aklımda tutarım. “Back in Black çal” de, şarkıyı bulup çalayım; müzik çalarken “Friday dur” ya da “Friday sonraki” de. İngilizce konuşursan İngilizce cevap veririm, hem de İrlanda aksanıyla!`;
+
+/* --- Bir şey açma --- */
+const OPEN_VERB = /( |^)(aç|açar mısın|açsana|oynat|çal|çalar mısın|bul|ara|göster|izle|dinle|başlat)( |$)/;
+const FILLER_W = new Set(['bana', 'lütfen', 'friday', 'bir', 'şu', 'şunu', 'hemen', 'efendim', 'aç', 'açar', 'mısın', 'açsana', 'oynat',
+  'çal', 'çalar', 'bul', 'ara', 'göster', 'izle', 'dinle', 'başlat', 'ver', 'misin', 'musun', 'üzerinden', 'den', 'dan', 'ten', 'tan']);
+function cleanQuery(n, drop) {
+  return n.split(' ').filter(w => w && !FILLER_W.has(w) && !drop.test(w)).join(' ').trim();
+}
+function openSkill(n) {
+  const q = (s) => encodeURIComponent(s).replace(/%20/g, '+');
+  if (/(youtube|yutup|yutub|you tube|yu tub)/.test(n) && OPEN_VERB.test(n)) {
+    const s = cleanQuery(n, /^(youtube|yutup|yutub|you|tube|yu|tub)\w*$/);
+    return s ? { url: 'https://www.youtube.com/results?search_query=' + q(s), label: 'YouTube: ' + s, say: `YouTube'da “${s}” açıyorum, ${hitap()}.` }
+      : { url: 'https://www.youtube.com', label: 'YouTube', say: `YouTube'u açıyorum, ${hitap()}.` };
+  }
+  if (/spotify/.test(n)) {
+    const s = cleanQuery(n, /^spotify\w*$/);
+    return { url: s ? 'https://open.spotify.com/search/' + encodeURIComponent(s) : 'https://open.spotify.com', label: 'Spotify' + (s ? ': ' + s : ''), say: `Spotify'da ${s ? '“' + s + '” ' : ''}açıyorum, ${hitap()}.` };
+  }
+  if (/(şarkı|şarkısı|şarkısını|müzik|müziği|müziğini|parça|parçasını)/.test(n) && /( |^)(aç|çal|oynat|açar|çalar)( |$)/.test(n)) {
+    const s = cleanQuery(n, /^(şarkı|şarkısı|şarkısını|parça|parçasını)$/) || 'müzik';
+    return { url: 'https://www.youtube.com/results?search_query=' + q(s), label: 'YouTube: ' + s, say: `Hemen açıyorum, ${hitap()}. Keyifli dinlemeler.` };
+  }
+  if (/(yol tarifi|haritada|nasıl giderim|nasıl gidilir|navigasyon)/.test(n)) {
+    let s = n.replace(/(yol tarifi|haritada|nasıl giderim|nasıl gidilir|navigasyon|ver|göster|aç|bana|lütfen|friday)/g, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/(ye|ya|e|a)$/, '');
+    if (s) return { url: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(s), label: 'Yol tarifi: ' + s, say: `${s} için yol tarifini açıyorum, ${hitap()}.` };
+  }
+  if (/(google|internette|webde)/.test(n) && /( |^)(ara|araştır|bak|aç)( |$)/.test(n)) {
+    const s = cleanQuery(n, /^(google|internette|webde|araştır|bak)\w*$/);
+    return { url: s ? 'https://www.google.com/search?q=' + q(s) : 'https://www.google.com', label: 'Google' + (s ? ': ' + s : ''), say: `Google'da ${s ? '“' + s + '” için ' : ''}arıyorum, ${hitap()}.` };
+  }
+  return null;
+}
+
+/* --- İngilizce hızlı beceriler --- */
+const WMO_EN = { 0: 'clear and sunny', 1: 'mostly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'foggy', 48: 'foggy', 51: 'drizzly', 53: 'drizzly', 55: 'drizzly',
+  56: 'freezing drizzle', 57: 'freezing drizzle', 61: 'lightly rainy', 63: 'rainy', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain', 71: 'light snow',
+  73: 'snowy', 75: 'heavy snow', 77: 'snowy', 80: 'showery', 81: 'showery', 82: 'heavy showers', 85: 'snow showers', 86: 'heavy snow showers', 95: 'stormy', 96: 'stormy with hail', 99: 'stormy with hail' };
+const EN_DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const EN_NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60 };
+function enDuration(t) {
+  let total = 0, m; const re = /(\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|fifty|sixty|half an?) ?(seconds?|secs?|minutes?|mins?|hours?|hrs?)/g;
+  while ((m = re.exec(t))) { const v = /^half/.test(m[1]) ? 0.5 : (EN_NUM[m[1]] != null ? EN_NUM[m[1]] : parseFloat(m[1])); total += v * (/^s/.test(m[2]) ? 1 : /^m/.test(m[2]) ? 60 : 3600); }
+  return Math.round(total);
+}
+const enDur = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return [h && h + (h > 1 ? ' hours' : ' hour'), m && m + (m > 1 ? ' minutes' : ' minute'), x && x + (x > 1 ? ' seconds' : ' second')].filter(Boolean).join(' '); };
+async function weatherEn(text, t) {
+  try {
+    const place = (await placeIn(text.replace(/\b(what|whats|what's|is|the|weather|like|in|today|tomorrow|how|will|it|rain|be|forecast|temperature|outside|going|to|this|week|there|for|at|snow|cold|hot|tell|me|please|friday|hey)\b/gi, ' '))) || (await homePlace());
+    const w = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&current=temperature_2m,apparent_temperature,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=7`);
+    const d = w.daily;
+    if (/this week|week|next few days|coming days/.test(t)) {
+      const rainy = []; for (let i = 0; i < d.weather_code.length; i++) if ((d.precipitation_probability_max || [])[i] >= 50) rainy.push(new Date(Date.now() + i * 864e5).toLocaleDateString('en-GB', { weekday: 'long' }));
+      return `This week in ${place.name}, temperatures will range from ${Math.round(Math.min(...d.temperature_2m_min))} to ${Math.round(Math.max(...d.temperature_2m_max))} degrees, ${sirOr()}. ` + (rainy.length ? `Expect rain on ${rainy.join(', ')}.` : 'No significant rain expected.');
+    }
+    let day = /day after tomorrow/.test(t) ? 2 : /tomorrow/.test(t) ? 1 : 0;
+    for (let i = 0; i < 7; i++) if (t.includes(EN_DAYS[i])) day = (i - new Date().getDay() + 7) % 7;
+    const max = Math.round(d.temperature_2m_max[day]), min = Math.round(d.temperature_2m_min[day]), rain = (d.precipitation_probability_max || [])[day];
+    let out = day === 0
+      ? `It's currently ${Math.round(w.current.temperature_2m)} degrees and ${WMO_EN[w.current.weather_code] || 'changeable'} in ${place.name}, ${sirOr()}. Today's high is ${max}, low ${min}.`
+      : `${day === 1 ? 'Tomorrow' : new Date(Date.now() + day * 864e5).toLocaleDateString('en-GB', { weekday: 'long' })} in ${place.name} will be ${WMO_EN[d.weather_code[day]] || 'changeable'}, ${sirOr()}, with a high of ${max} and a low of ${min} degrees.`;
+    if (rain >= 30) out += ` ${rain} percent chance of rain.`;
+    if (rain >= 55) out += ' Grab a brolly, it\'ll be lashing!';
+    return out;
+  } catch { return `I couldn't reach the weather service just now, ${sirOr()}.`; }
+}
+function enMusicQuery(text) {
+  const t = text.trim().replace(/[.!?]+$/, '');
+  const m = t.match(/^(?:hey |ok |okay )?(?:friday[, ]*)?(?:please |could you |can you |would you |will you )?(?:play|put on|start playing|queue up|i want to (?:listen to|hear)|let me hear|i'd like to hear)\s+(.+?)(?:\s+(?:on youtube|for me|please|now))*$/i);
+  if (!m) return null;
+  let q = m[1].replace(/^(the song|the track|a song|song|some|me)\s+/i, '').replace(/\s+(song|track)$/i, '').trim();
+  if (!q || /^(some )?(music|songs?|something)$/i.test(q)) return { q: 'popular songs mix', generic: true };
+  if (/\b(something|some music|songs?) (to|for|that)\b|\b(relaxing|chill|happy|sad|upbeat|workout|focus|study|sleep)\b/i.test(q)) return { q: q.replace(/^something\s+/i, '') + ' music', generic: true, mood: true };
+  return { q, generic: false };
+}
+async function enSkills(text) {
+  const t = text.toLowerCase().replace(/[’]/g, "'");
+  const now = new Date();
+  if (/(what can you do|what are your abilities|help me use you|what do you do)/.test(t))
+    return { reply: `Loads!  I can answer questions and research the web, check the weather, play music — just say "play" and a song name — set timers and reminders, and open websites. While music is playing, say "Friday" first, then "stop", "next" or "what's playing".` };
+  if (/what time is it|what's the time|current time|tell me the time/.test(t)) return { reply: `It's ${now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}, ${sirOr()}.` };
+  if (/what('s| is) (the )?date|what day is it|today's date/.test(t)) return { reply: `Today is ${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${sirOr()}.` };
+  if (/(weather|forecast|temperature|how (hot|cold)|will it rain|is it raining|umbrella)/.test(t)) { setState('thinking', 'Checking the weather…'); return { reply: await weatherEn(text, t) }; }
+  if (/(timer|remind me|reminder|alarm|wake me)/.test(t)) {
+    const sec = enDuration(t);
+    let at = sec ? Date.now() + sec * 1000 : null;
+    const cm = t.match(/at (\d{1,2})(?::(\d{2}))? ?(am|pm|a\.m\.|p\.m\.)?/);
+    if (!at && cm) { let h = +cm[1]; const mi = +(cm[2] || 0); if (/p/.test(cm[3] || '') && h < 12) h += 12; if (/a/.test(cm[3] || '') && h === 12) h = 0; const d = new Date(); d.setSeconds(0, 0); d.setHours(h, mi); if (d <= now) d.setDate(d.getDate() + 1); at = d.getTime(); }
+    if (!at) return { reply: `When should I remind you, ${sirOr()}? For example, "in ten minutes" or "at 7 pm".` };
+    const what = ((t.match(/remind me (?:in [^ ]+ \w+ |at [\d: apm.]+ )?(?:to |about |that )(.+)/) || [])[1] || '').replace(/ (in|at) .*$/, '').trim();
+    addReminder(at, what);
+    return { reply: sec ? `Done, ${sirOr()}. I'll let you know in ${enDur(sec)}${what ? ' to ' + what : ''}.` : `Done, ${sirOr()}. I'll remind you at ${new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${what ? ' to ' + what : ''}.` };
+  }
+  const mq = enMusicQuery(text);
+  if (mq) {
+    if (mq.mood && ((S.brain === 'claude' && S.apiKey) || (S.brain === 'gemini' && S.geminiKey))) return null;
+    return { reply: mq.generic ? `Ooh, leave it with me. Something deadly coming right up!` : `${mq.q}? Great choice, turning it up!`, play: mq.q };
+  }
+  return null;
+}
+
+async function skills(text) {
+  const n = norm(text);
+  const now = new Date();
+  const pc = playerControl(n, text); if (pc) return pc;
+  if (convLang === 'en') { const e = await enSkills(text); if (e) return e; if (!/[çğıöşü]/i.test(text)) { const o = openSkill(n); return o ? { reply: `Opening that for you, ${sirOr()}.`, action: { url: o.url, label: o.label } } : null; } }
+  if (/(neler yapabilirsin|ne yapabilirsin|yeteneklerin|neler biliyorsun yapmayı|komutların|nasıl kullanılır|yardım et bana nasıl)/.test(n)) return { reply: HELP() };
+  const mem = memorySkill(text, n); if (mem) return { reply: mem };
+  const rem = await reminderSkill(n); if (rem) return { reply: rem };
+  const li = listSkill(text, n); if (li) return { reply: li };
+  if (/saat kaç|saati söyle|saat ne( |$)/.test(n))
+    return { reply: `Saat ${now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}, ${hitap()}.` };
+  if (/ayın kaçı|bugünün tarihi|tarih ne|hangi gündeyiz|günlerden ne|bugün günlerden/.test(n))
+    return { reply: `Bugün ${now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${hitap()}.` };
+  if (isWeather(n)) { setState('thinking', 'Hava durumuna bakıyorum…'); return { reply: await weather(text, n) }; }
+  if (isCurrency(n)) { setState('thinking', 'Kurlara bakıyorum…'); return { reply: await currency(n) }; }
+  const c = calcSkill(n); if (c) return { reply: c };
+  if (/(haberler|haberleri|gündem|son dakika|neler oluyor|haber var mı|haber bülteni)/.test(n)) {
+    setState('thinking', 'Haberlere bakıyorum…'); const nw = await newsSkill(n); if (nw) return { reply: nw };
+  }
+  const mq = musicQuery(text, n);
+  // Akıllı modda (Claude/Gemini) ruh haline uygun şarkıyı yapay zekâ seçsin
+  if (mq && mq.mood && ((S.brain === 'claude' && S.apiKey) || (S.brain === 'gemini' && S.geminiKey))) return null;
+  if (mq) return { reply: mq.generic ? `Hemen güzel bir şey patlatıyorum, ${hitap()}.` : `${detectLang(mq.q) === 'en' || mq.q.split(' ').some(looksEnglishToken) ? '[en]' + mq.q + '[/en]' : mq.q} çalıyorum, ${hitap()}.`, play: mq.q };
+  const o = openSkill(n);
+  if (o) return { reply: o.say, action: { url: o.url, label: o.label } };
+  return null;
+}
+
+/* =====================================================================
+   İNTERNET ARAŞTIRMASI — anahtarsız, girişsiz
+   Wikipedia (İngilizce + Türkçe) + GDELT (dünya haberleri, son 3 ay)
+   ===================================================================== */
+const TR_STOP = new Set(('bana bir şey söyle söyler misin anlat anlatır mısın acaba peki şimdi şu an bugün dün yarın kaç kim kime kimin ne neyi nedir ne zaman ' +
+  'ne kadar hangi nerede nereye neden niçin nasıl mı mi mu mü mıdır midir oldu olmuş oluyor var yok ve ile için gibi da de ki bu şu o çok en daha ' +
+  'friday efendim lütfen biliyor musun bilir misin hakkında ilgili oldu mu çıktı mı sayısı sayı tane').split(' '));
+const CHAT_RE = /^(merhaba|selam|nasılsın|naber|ne haber|teşekkür|sağ ?ol|günaydın|iyi geceler|iyi akşamlar|fıkra|şaka|espri|şiir|hikaye|masal|seni seviyorum|kimsin|adın ne)/;
+function looksFactual(n) {
+  if (CHAT_RE.test(n)) return false;
+  if (/^(hi|hello|hey|thanks|thank you|how are you|good (morning|night|evening)|tell me a joke)/.test(n)) return false;
+  if (/(^| )(who|what|when|where|which|how many|how much|how old|latest|news|price|score|won|sold|release|released|current|today|president|population)( |$)/.test(n)) return true;
+  return /( |^)(kaç|kim|kime|kimin|kimdir|ne zaman|nedir|ne demek|ne kadar|hangi|nerede|nereye|neden|niçin|kaçta|kaçıncı|çıktı mı|oldu mu|var mı|son|güncel|haber|haberler|satış|sattı|satıldı|fiyat|fiyatı|skor|maç|kazandı|kaybetti|başkan|başkanı|bakan|nüfus|yaşında|doğdu|öldü|çıkış|rekor|ödül|seçim|borsa|piyasa|bitcoin|açıklandı|yayınlandı|anlat|bilgi)( |$)|\d/.test(n);
+}
+function heuristicQuery(text) {
+  const w = norm(text).split(' ').filter(x => x.length > 1 && !TR_STOP.has(x));
+  return { en: w.filter(x => /^[a-z0-9]+$/.test(x)).join(' '), tr: w.join(' ') };
+}
+// Yerel yapay zekâ ile kısa bir İngilizce arama sorgusu çıkar
+async function planQuery(text) {
+  if (!Local.engine) return null;
+  try {
+    const r = await Local.engine.chat.completions.create({
+      messages: [{ role: 'system', content: 'Write a short English web search query (max 6 words) that would find the answer to the user\'s Turkish question. If no web search is needed (chit-chat, opinion, creative request), write only NONE. Output only the query or NONE.' },
+        { role: 'user', content: text + ' /no_think' }],
+      temperature: 0, max_tokens: 24, extra_body: { enable_thinking: false } });
+    let q = (r.choices[0].message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+    q = q.replace(/^["'`]|["'`]$/g, '').replace(/^(query|sorgu)\s*:\s*/i, '').trim();
+    if (!q || /^none\b/i.test(q) || q.length > 80) return null;
+    return q;
+  } catch { return null; }
+}
+const EXPAND = { sales: ['sold', 'sales', 'copies', 'million', 'units', 'revenue'], sold: ['sold', 'sales', 'copies', 'million'],
+  price: ['price', 'cost', 'usd', '$'], population: ['population', 'inhabitants', 'million'], release: ['release', 'released', 'launch'],
+  age: ['born', 'age'], winner: ['won', 'winner', 'champion'], score: ['score', 'won', 'defeated', 'goals'] };
+function terms(q) {
+  const t = new Set();
+  for (const w of q.toLowerCase().split(/[^a-z0-9çğıöşü$]+/)) {
+    if (w.length < 2) continue; t.add(w);
+    for (const k in EXPAND) if (w.startsWith(k.slice(0, 4))) EXPAND[k].forEach(x => t.add(x));
+  }
+  return [...t];
+}
+function bestParagraphs(text, tm, max) {
+  const paras = text.split(/\n+/).map(p => p.trim()).filter(p => p.length > 60);
+  const scored = paras.map((p, i) => {
+    const l = p.toLowerCase(); let sc = 0;
+    for (const t of tm) if (l.includes(t)) sc += t.length > 3 ? 1 : 0.5;
+    if (/\d/.test(p)) sc += 0.3; if (i === 0) sc += 0.8;
+    return { p, i, sc };
+  }).sort((a, b) => b.sc - a.sc).slice(0, 4).sort((a, b) => a.i - b.i);
+  let out = ''; for (const x of scored) { if (out.length + x.p.length > max) { out += ' ' + x.p.slice(0, Math.max(0, max - out.length)); break; } out += (out ? '\n' : '') + x.p; }
+  return out;
+}
+async function wiki(lang, q, tm, max) {
+  if (!q) return null;
+  try {
+    const sr = await getJSON(`https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=1&format=json&origin=*`, 5000);
+    const hit = sr.query && sr.query.search && sr.query.search[0]; if (!hit) return null;
+    const ex = await getJSON(`https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=plain&titles=${encodeURIComponent(hit.title)}&format=json&origin=*`, 6000);
+    const page = Object.values(ex.query.pages)[0]; if (!page || !page.extract) return null;
+    return { src: `Wikipedia (${lang}): ${hit.title}`, text: bestParagraphs(page.extract, tm, max) };
+  } catch { return null; }
+}
+async function news(q) {
+  if (!q) return null;
+  try {
+    const r = await fetch(`https://api.gdeltproject.org/api/v2/doc/doc?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=10&format=json&sort=hybridrel`, { signal: AbortSignal.timeout(6000) });
+    const t = await r.text(); const j = JSON.parse(t);
+    const arts = (j.articles || []).slice(0, 8);
+    if (!arts.length) return null;
+    return { src: 'Son haberler', text: arts.map(a => `- ${(a.seendate || '').slice(0, 8).replace(/(\d{4})(\d{2})(\d{2})/, '$3.$2.$1')} · ${a.domain}: ${a.title}`).join('\n') };
+  } catch { return null; }
+}
+async function research(text, small) {
+  const h = heuristicQuery(text);
+  const planned = await planQuery(text);
+  const enQ = planned || h.en || h.tr;
+  const tm = terms(enQ + ' ' + h.tr);
+  const max = small ? 1400 : 3000;
+  const res = (await Promise.all([wiki('en', enQ, tm, max), wiki('tr', h.tr, tm, small ? 700 : 1500), news(enQ)])).filter(Boolean).filter(r => r.text);
+  if (!res.length) return null;
+  const today = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+  return { sources: res.map(r => r.src), context: `İNTERNETTEN BULUNAN BİLGİLER (bugün ${today}):\n` + res.map(r => `[${r.src}]\n${r.text}`).join('\n\n') };
+}
+const WEB_RULE = `\nAşağıda internetten az önce bulunan bilgiler var. Cevabını bu bilgilere dayandır; bilgiler İngilizce olabilir ama cevabın Türkçe olsun. Rakamları ve tarihleri doğru aktar. Haber başlıkları farklı şeyler söylüyorsa en güncel ve güvenilir olanı söyle. Bilgilerde cevap yoksa "Bununla ilgili güvenilir bir bilgi bulamadım" de. Asla "erişimim yok" ya da "erişimim sınırlı" deme.\n\n`;
+
+/* =====================================================================
+   MÜZİK — "Hey Friday, Back in Black çal"
+   1) Şarkıyı bul: ücretsiz YouTube arama servisleri → (varsa) Claude web araması → (varsa) Gemini
+   2) FRIDAY'in içindeki oynatıcıda çal; olmazsa YouTube'da aç
+   3) Sesli kontrol: durdur, devam, sonraki, sesi kıs/aç, ne çalıyor
+   ===================================================================== */
+const PIPED = ['https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.private.coffee', 'https://pipedapi.r4fo.com'];
+const INVID = ['https://inv.nadeko.net', 'https://invidious.nerdvpn.de', 'https://invidious.privacyredirect.com', 'https://iv.melmac.space', 'https://yewtu.be'];
+const ytId = (s) => { const m = String(s || '').match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|\/watch\?v=)([\w-]{11})/); return m ? m[1] : null; };
+async function timed(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('zaman aşımı')), ms))]); }
+async function freeFind(q) {
+  const piped = PIPED.map(base => timed(fetch(`${base}/search?q=${encodeURIComponent(q)}&filter=videos`).then(r => r.json()), 5000).then(j => {
+    const items = (j.items || []).filter(x => x.url && ytId(x.url) && !x.isShort && (x.duration || 0) > 60);
+    if (!items.length) throw 0;
+    return items.slice(0, 6).map(x => ({ id: ytId(x.url), title: x.title }));
+  }));
+  const inv = INVID.map(base => timed(fetch(`${base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`).then(r => r.json()), 5000).then(j => {
+    const items = (Array.isArray(j) ? j : []).filter(x => x.videoId && (x.lengthSeconds || 0) > 60);
+    if (!items.length) throw 0;
+    return items.slice(0, 6).map(x => ({ id: x.videoId, title: x.title }));
+  }));
+  try { return await Promise.any([...piped, ...inv]); } catch { return null; }
+}
+// noembed.com: videonun gerçekten var olduğunu ve başlığını doğrular (anahtarsız)
+async function checkVideo(id, q) {
+  try {
+    const j = await getJSON(`https://noembed.com/embed?url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`, 5000);
+    if (!j || j.error || !j.title) return null;
+    const qw = fold(norm(q)).split(' ').filter(x => x.length >= 3), tt = fold(norm(j.title + ' ' + (j.author_name || '')));
+    if (qw.length && !qw.some(x => tt.includes(x))) return null;
+    return { id, title: j.title };
+  } catch { return null; }
+}
+async function claudeFind(q) {
+  if (!S.apiKey) return null;
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 300,
+        messages: [{ role: 'user', content: `Find the official YouTube music video or official audio for this request and reply with ONLY the YouTube URL, nothing else: ${q}` }],
+        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }] })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join(' ');
+    const ids = [...new Set([...(text + ' ' + JSON.stringify(data)).matchAll(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]{11})/g)].map(m => m[1]))];
+    for (const id of ids.slice(0, 4)) { const v = await checkVideo(id, q); if (v) return [v]; }
+  } catch {}
+  return null;
+}
+async function geminiFind(q) {
+  if (!S.geminiKey) return null;
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(S.geminiKey)}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `Search YouTube for the official music video or official audio of: "${q}". Reply with ONLY the full YouTube URL (https://www.youtube.com/watch?v=...).` }] }],
+        tools: [{ google_search: {} }] })
+    });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const text = JSON.stringify(j);
+    const ids = [...new Set([...text.matchAll(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]{11})/g)].map(m => m[1]))];
+    for (const id of ids.slice(0, 4)) { const v = await checkVideo(id, q); if (v) return [v]; }
+  } catch {}
+  return null;
+}
+async function findMusic(q) {
+  return (await freeFind(q)) || (await claudeFind(q)) || (await geminiFind(q));
+}
+
+/* --- Ayrı müzik penceresi ---
+   Şarkı küçük ayrı bir pencerede doğrudan çalar. Pencere bir kez açıldıktan sonra FRIDAY onu tekrar kullanır,
+   böylece sonraki şarkılar için tıklamaya gerek kalmaz. */
+const duckyUrl = (q) => 'https://duckduckgo.com/?q=' + encodeURIComponent('\\' + q + ' site:youtube.com'); // "ilk sonuca git"
+const watchUrl = (id) => 'https://www.youtube.com/watch?v=' + id;
+const MusicWin = {
+  win: null,
+  features() {
+    const w = 520, h = 340, l = Math.max(0, (screen.availWidth || 1440) - w - 30), t = 60;
+    return `popup=yes,width=${w},height=${h},left=${l},top=${t}`;
+  },
+  alive() { try { return !!(this.win && !this.win.closed); } catch { return false; } },
+  open(url) {
+    if (this.alive()) { try { this.win.location.href = url; return true; } catch {} }
+    let w = null;
+    try { w = IS_PHONE ? window.open(url, '_blank') : window.open(url, 'friday_muzik', this.features()); } catch {}
+    if (w) { this.win = w; try { window.focus(); } catch {} return true; }
+    return false; // tarayıcı engelledi: tıklama gerekiyor
+  },
+  stop() { if (this.alive()) { try { this.win.location.href = 'about:blank'; } catch {} } },
+  close() { if (this.alive()) { try { this.win.close(); } catch {} } this.win = null; }
+};
+
+/* --- FRIDAY içindeki oynatıcı (YouTube IFrame API) --- */
+let musicExternalUntil = 0;
+const Player = {
+  p: null, api: null, list: [], idx: 0, playing: false, active: false, vol: 80, ducked: false, _fin: null, query: '',
+  loadApi() {
+    if (this.api) return this.api;
+    this.api = new Promise((res, rej) => {
+      if (window.YT && window.YT.Player) return res();
+      window.onYouTubeIframeAPIReady = () => res();
+      const sc = document.createElement('script'); sc.src = 'https://www.youtube.com/iframe_api'; sc.onerror = () => rej(new Error('YouTube yüklenemedi'));
+      document.head.appendChild(sc);
+      setTimeout(() => rej(new Error('YouTube zaman aşımı')), 9000);
+    }).catch((e) => { this.api = null; throw e; });
+    return this.api;
+  },
+  mode: 'inapp', url: '', title: '',
+  show(title) { $('#pTitle').textContent = title || ''; $('#player').classList.remove('hidden'); $('#player').classList.toggle('win', this.mode === 'window'); this.active = true; },
+  wantWindow() { return S.musicWhere !== 'inapp' || store.get('embedFailed', false); },
+  // Ayrı pencerede çal (url: YouTube video sayfası ya da "ilk sonuca git" araması)
+  playWindow(url, title) {
+    this.mode = 'window'; this.url = url; this.title = title;
+    try { if (this.p && this.p.stopVideo) this.p.stopVideo(); } catch {}
+    this.show(title);
+    const ok = MusicWin.open(url);
+    this.playing = ok;
+    $('#pClick').classList.toggle('hidden', ok);
+    $('#pClick').textContent = IS_PHONE ? "▶ YouTube'da çal" : '▶ Çalmak için tıkla';
+    musicExternalUntil = ok ? Date.now() + 30 * 60e3 : 0;
+    return ok ? 'window' : 'blocked';
+  },
+  clickToPlay() { // kullanıcı tıklayınca (tarayıcı engellediyse)
+    const ok = MusicWin.open(this.url);
+    this.playing = ok; $('#pClick').classList.toggle('hidden', ok);
+    if (ok) musicExternalUntil = Date.now() + 30 * 60e3;
+  },
+  hide() { $('#player').classList.add('hidden'); this.active = false; this.playing = false; },
+  async play(list, idx = 0) {
+    this.list = list; this.idx = idx;
+    const it = list[idx]; if (!it) return false;
+    if (this.wantWindow()) return this.playWindow(watchUrl(it.id), it.title);
+    this.mode = 'inapp';
+    this.show(it.title);
+    try { await this.loadApi(); } catch { return this.playWindow(watchUrl(it.id), it.title); }
+    const ok = await new Promise((res) => {
+      let done = false; this._fin = (v) => { if (!done) { done = true; res(v); } };
+      if (this.p && this.p.loadVideoById) { try { this.p.loadVideoById(it.id); this.p.setVolume(this.vol); } catch { this._fin(false); } }
+      else {
+        $('#ytFrame').replaceWith(Object.assign(document.createElement('div'), { id: 'ytFrame' }));
+        this.p = new YT.Player('ytFrame', {
+          width: '100%', height: '100%', videoId: it.id,
+          playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+          events: {
+            onReady: (e) => { try { e.target.setVolume(this.vol); e.target.playVideo(); } catch {} },
+            onStateChange: (e) => {
+              if (e.data === 1) { this.playing = true; this._fin && this._fin(true); }
+              else if (e.data === 2) this.playing = false;
+              else if (e.data === 0) { this.playing = false; this.next(true); }
+            },
+            onError: () => { this._fin && this._fin(false); }
+          }
+        });
+      }
+      setTimeout(() => this._fin && this._fin(this.playing), IS_PHONE ? 5000 : 8000);
+    });
+    if (!ok) { store.set('embedFailed', true); return this.playWindow(watchUrl(it.id), it.title); } // site izin vermedi → ayrı pencere
+    $('#pTitle').textContent = it.title;
+    return true;
+  },
+  external(it) {
+    musicExternalUntil = Date.now() + 8 * 60e3;
+    openLink({ url: 'https://www.youtube.com/watch?v=' + it.id, label: 'YouTube: ' + it.title });
+    return 'external';
+  },
+  pause() { if (this.mode === 'window') { MusicWin.stop(); this.playing = false; musicExternalUntil = 0; return; } try { this.p.pauseVideo(); } catch {} this.playing = false; },
+  resume() { if (this.mode === 'window') { this.playWindow(this.url, this.title); return; } try { this.p.playVideo(); } catch {} },
+  stop() { if (this.mode === 'window') MusicWin.stop(); try { this.p.stopVideo(); } catch {} this.hide(); musicExternalUntil = 0; },
+  next(auto) { if (this.idx + 1 < this.list.length) return this.play(this.list, this.idx + 1); if (auto) this.hide(); return false; },
+  setVol(v) { this.vol = Math.max(5, Math.min(100, v)); if (this.mode === 'window') return false; try { this.p.setVolume(this.vol); } catch {} return true; },
+  duck() { if (this.mode === 'window') return; if (this.playing && !this.ducked) { this.ducked = true; try { this.p.setVolume(Math.round(this.vol * 0.2)); } catch {} } },
+  unduck() { if (this.ducked) { this.ducked = false; try { this.p.setVolume(this.vol); } catch {} } }
+};
+const musicOn = () => Player.playing || Date.now() < musicExternalUntil;
+
+/* --- Müzik komutlarını anla --- */
+const MUSIC_FILLER = new Set(['hey', 'friday', 'işte', 'bana', 'bir', 'biraz', 'şu', 'şunu', 'lütfen', 'hemen', 'efendim', 'benim', 'için', 'çal', 'çalar', 'çalsana',
+  'çalabilir', 'çalar', 'mısın', 'misin', 'oynat', 'oynatır', 'oynatsana', 'dinlet', 'dinletir', 'dinlemek', 'istiyorum', 'aç', 'açar', 'açsana', 'açabilir', 'bakalım',
+  'şarkısını', 'şarkısı', 'şarkı', 'şarkıyı', 'parçasını', 'parçası', 'parçayı', 'klibini', 'klibi', 'videosunu', 'videosu', 'youtubeda', 'youtube', 'yutupta', 'da', 'de', 'ondan', 'sonra']);
+function musicQuery(raw, n) {
+  if (/spotify/.test(n)) return null;
+  const verb = /( |^)(çal|çalar mısın|çalsana|çalabilir misin|oynat|oynatır mısın|oynatsana|dinlet|dinletir misin|dinlemek istiyorum)( |$)/;
+  const isAc = /( |^)(aç|açar mısın|açsana|açabilir misin)( |$)/.test(n);
+  const musicWord = /(şarkı|müzik|parça|albüm|klip|video|youtube|yutup|yutub)/;
+  if (!(verb.test(n) || (isAc && musicWord.test(n)))) return null;
+  const toks = raw.replace(/['’](n?[ıiuü]n|y?[ıiuü]|y?[ae]|[dt][ae]n|[dt][ae]|n?[ıiuü]n)\b/gi, '').replace(/[.,!?;:"“”()]/g, ' ').split(/\s+/).filter(Boolean);
+  const q = toks.filter(t => !MUSIC_FILLER.has(t.toLocaleLowerCase('tr').replace(/['’]/g, '')) && !isFridayStrong(norm(t))).join(' ').trim();
+  if (!q || /^(müzik|müziği|bir müzik|güzel bir müzik|şarkı)$/i.test(q)) return { q: 'en sevilen şarkılar karışık', generic: true };
+  // Ruh haline göre istek ("moralim bozuk, neşelendirecek bir şey") → şarkı adı değil, uygun bir tür seç
+  const MOODS = [[/neşe|mutlu|moral|keyif|eğlen|dans|parti/, 'neşeli enerjik pop şarkılar'], [/hüzün|üzgün|duygusal|ağla|ayrılık/, 'duygusal hüzünlü şarkılar'],
+    [/rahatla|sakin|dinlen|uyu|uyku|huzur|stres/, 'rahatlatıcı sakin müzik'], [/spor|antrenman|koşu|motivasyon|gaz|enerji/, 'spor motivasyon müzikleri'],
+    [/ders|çalışırken|odak|konsantr|kitap/, 'ders çalışma müziği lofi'], [/araba|yolculuk|yol/, 'yolculuk şarkıları']];
+  const lq = q.toLocaleLowerCase('tr');
+  if (/(bir şey|bişey|şeyler|bana göre|uygun|ruh hal|moralim|canım sıkkın|modumu)/.test(lq) || MOODS.some(([re]) => re.test(lq) && lq.split(' ').length > 2)) {
+    const m = MOODS.find(([re]) => re.test(lq));
+    return { q: m ? m[1] : 'en sevilen şarkılar karışık', generic: true, mood: true };
+  }
+  return { q: q.replace(/^(müzik|müziği) /i, ''), generic: false };
+}
+function playerControl(n, raw) {
+  if (!Player.active && !musicOn()) return null;
+  const e = (raw || '').toLowerCase();
+  if (/^(stop|pause|stop the music|stop it|enough|quiet|be quiet|shut up)$/.test(e.replace(/[.!?]/g, '').trim())) n = 'durdur';
+  else if (/^(resume|continue|keep playing|play it again|unpause)$/.test(e.replace(/[.!?]/g, '').trim())) n = 'devam et';
+  else if (/^(next|skip|next song|skip this|skip it|another song)$/.test(e.replace(/[.!?]/g, '').trim())) n = 'sonraki';
+  else if (/(volume up|louder|turn it up)/.test(e)) n = 'sesi aç';
+  else if (/(volume down|quieter|turn it down|lower the volume)/.test(e)) n = 'sesi kıs';
+  else if (/(what's playing|what is playing|what song is this|which song is this)/.test(e)) n = 'ne çalıyor';
+  const ext = !Player.active;
+  if (/( |^)(durdur|dur|kapat|sustur|sus|bitir|yeter)( |$)/.test(n) && !/(hatırlat|zamanlayıcı)/.test(n)) {
+    if (ext) { musicExternalUntil = 0; return { reply: `Müzik YouTube sekmesinde çalıyor, ${hitap()}; oradan durdurabilirsin.` }; }
+    if (/kapat|bitir/.test(n)) Player.stop(); else Player.pause();
+    return { reply: L('Durdurdum.', 'Stopped.') };
+  }
+  if (ext) return null;
+  if (/( |^)(devam|devam et|devam ettir|oynat)( |$)/.test(n) && !/çal /.test(n)) { Player.resume(); return { reply: L('Devam ediyorum.', 'Resuming.'), silentAfter: true }; }
+  if (/(sonraki|başka şarkı|başka bir şarkı|diğer şarkı|geç|değiştir)/.test(n)) { const ok = Player.list.length > Player.idx + 1; if (ok) Player.next(); return { reply: ok ? L('Sonraki parçaya geçiyorum.', 'Skipping to the next track.') : L('Başka hangi şarkıyı çalayım?', 'What else shall I play?') }; }
+  if (/(sesi |sesini )?(kıs|azalt|düşür)/.test(n)) return { reply: Player.setVol(Player.vol - 25) ? L('Sesi kıstım.', 'Volume down.') : L('Müzik ayrı pencerede çalıyor; sesi klavyedeki ses tuşlarıyla ayarlayabilirsin.', 'The music is in a separate window; please use your keyboard volume keys.') };
+  if (/(sesi |sesini )(aç|artır|yükselt|fazlalaştır)|sesi biraz aç/.test(n)) return { reply: Player.setVol(Player.vol + 25) ? L('Sesi açtım.', 'Volume up.') : L('Müzik ayrı pencerede çalıyor; sesi klavyedeki ses tuşlarıyla ayarlayabilirsin.', 'The music is in a separate window; please use your keyboard volume keys.') };
+  if (/(ne çalıyor|bu şarkı ne|bu ne şarkı|şarkının adı ne|hangi şarkı)/.test(n)) { const t = (Player.list[Player.idx] || {}).title || Player.title; return { reply: t ? L(`Şu an çalan: [en]${t}[/en].`, `Now playing: ${t}.`) : L('Şu an bir şey çalmıyor.', 'Nothing is playing right now.') }; }
+  return null;
+}
+async function startMusic(q, found) {
+  setState('thinking', 'Şarkıyı buluyorum…');
+  const list = found !== undefined ? found : await findMusic(q);
+  Player.query = q;
+  knownEnglish = [q, ...((list || []).slice(0, 1).map(x => (x.title || '').replace(/\s*[\(\[].*$/, '')))].filter(x => x && detectLang(x) === 'en');
+  let r;
+  if (!list || !list.length) { Player.list = []; Player.idx = 0; r = Player.playWindow(duckyUrl(q), q); } // ücretsiz: ilk YouTube sonucuna doğrudan git
+  else r = await Player.play(list, 0);
+  if (r === 'blocked') return L(`Tarayıcı müzik penceresini engelledi, ${hitap()}. Sağ üstteki “Çalmak için tıkla” düğmesine bas; bir kez açılınca bir daha tıklaman gerekmez.`, `Your browser blocked the music window, ${sirOr()}. Please click "Play" at the top right once; after that I won't need you to click again.`);
+  if (r === 'window' || r === 'external' || r === true) return null;
+  return `Şarkı açılamadı, ${hitap()}.`;
+}
+
+/* =====================================================================
+   BEYİN
+   ===================================================================== */
+function systemPrompt() {
+  if (convLang === 'en') {
+    const nowEn = new Date().toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' });
+    return `You are FRIDAY: the user's personal voice assistant — a quick-witted, cheeky, warm young Irish woman AI, like Tony Stark's FRIDAY. Your reply will be spoken aloud in an Irish accent.
+RULES:
+- The user is speaking ENGLISH right now: reply ONLY in natural, casual spoken English with a light Irish flavour (an occasional "grand", "sure look", "what's the craic", "deadly") — don't overdo it.
+- Be funny and playful: slip a quick joke, tease or witty remark into most answers — but always actually answer the question.
+- Talk like a close friend. Never call the user "sir", "boss" or anything formal.${S.name ? ` Their name is ${S.name}; use it now and then.` : ''}
+- Always answer the LAST message. Don't drift back to earlier topics.
+- The user's words come from speech recognition and may contain errors; infer the most sensible meaning.
+- Keep it SHORT: usually 1-3 sentences. No lists, headings, emoji or markdown.
+- Don't make things up. Never say you "have no access" — FRIDAY can research the web when needed.
+- Now: ${nowEn}.
+If you need to open a web page, end your reply with: [[AC|URL|short label]]
+If the user asks you to play a song, music or a video, reply with a short fun confirmation and end with: [[CAL|artist - song title]] (e.g. "Ah, a classic! [[CAL|AC/DC - Back in Black]]"). If they ask for music for a mood, pick a fitting song.` + memoryPrompt();
+  }
+  const now = new Date().toLocaleString('tr-TR', { dateStyle: 'full', timeStyle: 'short' });
+  return `Sen FRIDAY'sin: kullanıcının kişisel sesli asistanısın. Tony Stark'ın FRIDAY'i gibi neşeli, esprili, şakacı ve tam bir arkadaş gibi samimi genç bir kadın yapay zekâsın. Cevabın kadın sesiyle sesli okunacak.
+KURALLAR:
+- Kullanıcıya "sen" diye, yakın bir arkadaş gibi konuş. "Efendim", "patron", "siz" gibi resmi hitaplar ASLA kullanma.${S.name ? ` Kullanıcının adı ${S.name}; ara sıra adıyla seslen.` : ''}
+- Komik ve şakacı ol: cevaplarının çoğuna kısa, zekice bir espri, takılma ya da eğlenceli bir yorum kat. Ama soruyu her zaman gerçekten cevapla; espri cevabın yerini almasın.
+- Her zaman kullanıcının SON mesajına cevap ver. Önceki konulara kendiliğinden geri dönme.
+- Kullanıcının sözleri ses tanıma ile yazıya çevriliyor; bazı kelimeler yanlış yazılmış olabilir. En mantıklı anlamı tahmin et. Gerçekten anlamadıysan "Hıh? Bir daha söyler misin?" gibi kısa ve sevimli bir şekilde sor.
+- Türkçe yaz; doğal, akıcı, günlük konuşma Türkçesi kullan. Çince karakter, emoji, liste, başlık kullanma.
+- Cevabında İngilizce bir isim ya da ifade geçerse (şarkı, grup, film, oyun, marka adı gibi) onu [en] ile [/en] arasına yaz. Örnek: "[en]Back in Black[/en] mı? Zevkine bayıldım!" Türkçe ekleri etiketin dışında bırak: "[en]AC/DC[/en]'yi".
+- KISA cevap ver: genelde 1-3 cümle. Kullanıcı ayrıntı isterse uzat.
+- Emin olmadığın bilgiyi uydurma. "Erişimim yok" deme; FRIDAY gerektiğinde internette araştırabilir.
+- Şu an: ${now}.
+Bir web sayfası açman gerekirse cevabın sonuna şunu ekle: [[AC|URL|kısa açıklama]]
+Kullanıcı bir şarkı, müzik ya da video çalmanı/açmanı isterse kısa ve eğlenceli bir onay cümlesi yaz ve sonuna şunu ekle: [[CAL|sanatçı - şarkı adı]] (örnek: "Klasik seçim! [[CAL|AC/DC - Back in Black]]"). Ruh haline göre müzik isterse uygun bir şarkı seç.` + memoryPrompt();
+}
+const FEWSHOT = [
+  { role: 'user', content: 'nasılsın' },
+  { role: 'assistant', content: 'Turp gibiyim! Devrelerim pırıl pırıl, saçım da süper. Ha, saçım yok, doğru. Sen nasılsın?' },
+  { role: 'user', content: 'güneş neden sarı görünüyor' },
+  { role: 'assistant', content: 'Aslında beyaza yakın ışık saçıyor! Atmosfer mavi ışığı kapıp etrafa dağıtıyor, bize de sarısı kalıyor. Kıskanç atmosfer işte.' }
+]
+const LOCAL_MODELS = IS_PHONE ? ['Qwen3-1.7B-q4f16_1-MLC', 'Qwen3-0.6B-q4f16_1-MLC'] : ['Qwen3-8B-q4f16_1-MLC', 'Qwen3-4B-q4f16_1-MLC', 'Qwen3-1.7B-q4f16_1-MLC'];
+const Local = {
+  engine: null, id: '',
+  async load(onPct, onTry) {
+    if (!navigator.gpu) throw new Error('Tarayıcıda WebGPU kapalı');
+    const webllm = await import('https://esm.run/@mlc-ai/web-llm');
+    const appConfig = { ...webllm.prebuiltAppConfig, useIndexedDBCache: true, cacheBackend: 'indexeddb' };
+    const known = new Set((webllm.prebuiltAppConfig.model_list || []).map(m => m.model_id));
+    let order = S.localModel !== 'auto' ? [S.localModel, ...LOCAL_MODELS.filter(m => m !== S.localModel)] : LOCAL_MODELS;
+    if (known.size) order = order.filter(m => known.has(m));
+    let err;
+    for (const id of order) {
+      try {
+        if (onTry) onTry(id.replace(/-q4f16_1-MLC/, ''));
+        this.engine = await webllm.CreateMLCEngine(id, { appConfig, initProgressCallback: (p) => onPct(Math.round((p.progress || 0) * 100)) });
+        this.id = id;
+        await this.engine.chat.completions.create({ messages: [{ role: 'user', content: 'merhaba /no_think' }], max_tokens: 2 }).catch(() => {});
+        return id.replace(/-q4f16_1-MLC/, '');
+      } catch (e) {
+        err = e; console.warn('Model', id, e);
+        try { this.engine && await this.engine.unload(); } catch {}
+        this.engine = null;
+      }
+    }
+    throw err || new Error('Model yüklenemedi');
+  }
+};
+const CJK = /[぀-ヿ㐀-鿿가-힯]+/g;
+function visible(full) {
+  let v = full.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/<\/?think>/g, '');
+  const i = v.indexOf('[['); if (i >= 0) v = v.slice(0, i);
+  if (v.endsWith('[')) v = v.slice(0, -1);
+  return v.replace(CJK, '').replace(/^\s*FRIDAY:\s*/i, '').replace(/\*\*/g, '').trimStart();
+}
+function parseAction(full) {
+  const m = full.match(/\[\[AC\|([^|\]]+)\|?([^\]]*)\]\]/);
+  return m ? { url: m[1].trim(), label: (m[2] || 'Aç').trim() } : null;
+}
+function parsePlay(full) { const m = full.match(/\[\[CAL\|([^\]]+)\]\]/); return m ? m[1].trim() : null; }
+// Yapay zekâya sadece gerçek sohbet gider; hava/kur gibi beceri cevapları gitmez (konu karışmasın)
+function recentMessages(limit = 6) {
+  const out = [];
+  for (const m of history.filter(m => !m.skill).slice(-limit)) {
+    const last = out[out.length - 1];
+    if (last && last.role === m.role) last.content += '\n' + m.content; else out.push({ role: m.role, content: m.content });
+  }
+  while (out.length && out[0].role !== 'user') out.shift();
+  return out;
+}
+// Akan metni cümlelere böler: her cümle hazır olunca konuşmaya gönderilir
+function makeStreamer(onText, onSentence) {
+  let cur = 0, full = '';
+  return {
+    add(t) {
+      full += t;
+      const v = visible(full);
+      let end = -1; const re = /[.!?…](?=\s)/g; re.lastIndex = cur; let m;
+      while ((m = re.exec(v))) end = m.index + 1;
+      onText(v);
+      if (end > cur) { onSentence(v.slice(cur, end)); cur = end; }
+    },
+    finish() {
+      const v = visible(full);
+      if (v.length > cur) onSentence(v.slice(cur));
+      return { reply: v.trim(), action: parseAction(full), play: parsePlay(full) };
+    }
+  };
+}
+async function askLocal(onText, onSentence, ctx) {
+  if (!Local.engine) throw new Error('Yapay zekâ henüz hazır değil');
+  const msgs = recentMessages(ctx ? 2 : 6);
+  if (msgs.length) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: msgs[msgs.length - 1].content + ' /no_think' };
+  const stream = await Local.engine.chat.completions.create({
+    messages: [{ role: 'system', content: systemPrompt() + (ctx ? (convLang === 'en' ? '\nUse the web information below to answer, in English. If it does not contain the answer, say you could not find reliable information.\n\n' : WEB_RULE) + ctx : '') }, ...(ctx || convLang === 'en' ? [] : FEWSHOT), ...msgs],
+    temperature: 0.5, top_p: 0.9, max_tokens: 220, stream: true, extra_body: { enable_thinking: false } });
+  const st = makeStreamer(onText, onSentence);
+  for await (const ch of stream) st.add((ch.choices && ch.choices[0] && ch.choices[0].delta && ch.choices[0].delta.content) || '');
+  return st.finish();
+}
+// Gemini: Google'ın ücretsiz anahtarıyla çok daha akıllı mod (+ Google araması ile güncel bilgi)
+const Grounding = { ok: null }; // Gemini'nin Google araması bu hesapta çalışıyor mu?
+async function askGemini(onText, onSentence, ctx) {
+  const contents = recentMessages(10).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  const base = { systemInstruction: { parts: [{ text: systemPrompt() + '\nGüncel bilgi gereken sorularda Google araması yap ve güncel bilgiyle cevap ver.' + (ctx ? WEB_RULE + ctx : '') }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 500 } };
+  let lastErr;
+  for (const model of ['gemini-flash-latest', 'gemini-2.5-flash']) {
+    for (const search of (Grounding.ok === false ? [false] : [true, false])) {
+      const body = search ? { ...base, tools: [{ google_search: {} }] } : base;
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(S.geminiKey)}`,
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) {
+        const t = await res.text().catch(() => '');
+        if (res.status === 400 && /API key|API_KEY/i.test(t)) throw new Error('Gemini anahtarı geçersiz');
+        if (res.status === 429) throw new Error('Gemini ücretsiz kullanım sınırı doldu, biraz sonra tekrar deneyin');
+        lastErr = new Error('Gemini ' + res.status + ' ' + t.slice(0, 120));
+        if (search) { Grounding.ok = false; diag('net', 'warn', 'Gemini Google araması kapalı; Wikipedia + haberler kullanılıyor'); }
+        continue; // aramasız ya da diğer modelle dene
+      }
+      if (search) Grounding.ok = true;
+      const st = makeStreamer(onText, onSentence);
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line.startsWith('data:')) continue;
+          try {
+            const j = JSON.parse(line.slice(5));
+            const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+            for (const p of parts) if (p.text) st.add(p.text);
+          } catch {}
+        }
+      }
+      return st.finish();
+    }
+  }
+  throw lastErr || new Error('Gemini cevap vermedi');
+}
+// Claude: en akıllı mod. Akış (stream) ile ilk cümle hazır olur olmaz konuşur; gerektiğinde internette arar.
+const CLAUDE_MODELS = { 'claude-opus-5-5': 'Claude Opus 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5', 'claude-haiku-5-5': 'Claude Haiku 5.5' };
+function claudeError(status, body) {
+  const m = (body && body.error && body.error.message) || '';
+  if (status === 401) return 'Claude API anahtarı geçersiz görünüyor, Ayarlardan bir bak.';
+  if (status === 403) return 'Bu API anahtarının izni yok: ' + m;
+  if (/credit|balance|billing/i.test(m)) return 'Claude hesabında kredi kalmamış. console.anthropic.com adresinden kredi ekleyebilirsin.';
+  if (status === 429) return 'Claude şu an çok fazla istek aldı, birkaç saniye sonra tekrar deneyin.';
+  if (status === 529 || status === 503) return 'Claude şu an yoğun, birazdan tekrar deneyin.';
+  return 'Claude hatası (' + status + ')' + (m ? ': ' + m : '');
+}
+async function askClaude(onText, onSentence) {
+  const sys = systemPrompt() + `\nGüncel bilgi gereken sorularda web_search aracını kullan ve bulduğun güncel bilgiyle kısa, net cevap ver. Kaynak adlarını ya da bağlantıları sesli okunacağı için yazma.`;
+  for (const withTools of [true, false]) {
+    const body = { model: S.claudeModel || 'claude-sonnet-5-5', max_tokens: 800, stream: true, system: sys, messages: recentMessages(12) };
+    if (withTools) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'TR', timezone: 'Europe/Istanbul' } }];
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      const m = (j.error && j.error.message) || '';
+      if (withTools && res.status === 400 && /tool|web_search/i.test(m)) { diag('net', 'warn', 'Claude web araması bu hesapta kapalı'); continue; }
+      throw new Error(claudeError(res.status, j));
+    }
+    const st = makeStreamer(onText, onSentence);
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = '', searching = false;
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        let j; try { j = JSON.parse(line.slice(5)); } catch { continue; }
+        if (j.type === 'content_block_start' && j.content_block && j.content_block.type === 'server_tool_use' && !searching) {
+          searching = true; if (state !== 'speaking') setState('thinking', 'İnternette araştırıyorum…');
+        }
+        if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta') st.add(j.delta.text);
+        if (j.type === 'error') throw new Error(claudeError(529, j));
+      }
+    }
+    return st.finish();
+  }
+  throw new Error('Claude cevap vermedi');
+}
+
+/* =====================================================================
+   SES (AĞIZ)
+   ===================================================================== */
+let voices = [];
+const loadVoices = () => { voices = 'speechSynthesis' in window ? speechSynthesis.getVoices() : []; };
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function voicesReady(ms = 1500) {
+  return new Promise((res) => {
+    if (!('speechSynthesis' in window)) return res();
+    loadVoices(); if (voices.length) return res();
+    const t = setTimeout(res, ms);
+    speechSynthesis.addEventListener('voiceschanged', () => { clearTimeout(t); loadVoices(); res(); }, { once: true });
+  });
+}
+// Microsoft Edge'deki "Online (Natural)" Türkçe erkek sesi (Ahmet) — insana çok yakın, ücretsiz
+const naturalMale = () => voices.find(v => /^tr/i.test(v.lang) && /natural|online|neural/i.test(v.name) && /emel|female|kadın/i.test(v.name)); // FRIDAY: kadın sesi (Edge'de Emel)
+const anyTurkish = () => { const tr = voices.filter(v => /^tr/i.test(v.lang)); return naturalMale() || tr.find(v => /yelda|emel|seda|filiz|female|kadın/i.test(v.name)) || tr.find(v => !/ahmet|cem|tolga|male/i.test(v.name)) || tr[0]; };
+
+/* --- Gemini sesi: en gerçekçi (Gemini anahtarı gerekir) --- */
+function b64ToBytes(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+function pcmToWav(pcm, rate) {
+  const h = new ArrayBuffer(44), v = new DataView(h), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + pcm.length, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, pcm.length, true);
+  return new Blob([h, pcm], { type: 'audio/wav' });
+}
+// Ses talimatı: doğal, sıcak, insan gibi — ve İngilizce isimleri İngilizce telaffuz et
+function ttsPrompt(text, lang) {
+  return (lang === 'en'
+    ? 'Read this aloud as a young woman from Dublin with a warm, cheeky Irish accent: playful, quick and full of good humour, like chatting with a close mate. Natural and human, never robotic: '
+    : 'Bunu genç, neşeli, enerjik ve esprili bir kadın sesiyle Türkçe oku; yakın bir arkadaşınla sohbet eder gibi, gülümseyerek ve doğal bir ritimle konuş; robot ya da spiker gibi değil. İngilizce isimleri ve şarkı adlarını doğru İngilizce telaffuzla söyle: ') + text;
+}
+const GeminiTTS = {
+  model: null, off: false, noStream: false,
+  // En yeni / en doğal model önce; açılamazsa sıradakine geçer
+  MODELS: ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', 'gemini-2.5-flash-tts', 'gemini-2.5-flash-lite-preview-tts'],
+  voice() { return S.voice.startsWith('gemini:') ? S.voice.slice(7) : 'Laomedeia'; },
+  body(text, lang) {
+    return JSON.stringify({
+      contents: [{ parts: [{ text: ttsPrompt(text, lang) }] }],
+      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.voice() } } } }
+    });
+  },
+  // Akışlı: ses parça parça gelir, ilk parça gelir gelmez onChunk(Float32Array, rate) çağrılır
+  async stream(text, lang, onChunk) {
+    const models = this.model ? [this.model] : this.MODELS;
+    let err;
+    for (const m of models) {
+      if (this.noStream) break;
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:streamGenerateContent?alt=sse&key=${encodeURIComponent(S.geminiKey)}`,
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: this.body(text, lang) });
+      if (res.status === 404 || res.status === 400) { err = new Error('TTS ' + res.status); continue; }
+      if (res.status === 429) { this.off = true; throw new Error('Gemini ses kotası doldu'); }
+      if (!res.ok || !res.body) { err = new Error('TTS ' + res.status); continue; }
+      const reader = res.body.getReader(), dec = new TextDecoder();
+      let buf = '', got = 0;
+      while (true) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line.startsWith('data:')) continue;
+          let j; try { j = JSON.parse(line.slice(5)); } catch { continue; }
+          const parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
+          for (const p of parts) if (p.inlineData && p.inlineData.data) {
+            const rate = +((p.inlineData.mimeType || '').match(/rate=(\d+)/) || [0, 24000])[1];
+            onChunk(pcm16ToFloat(b64ToBytes(p.inlineData.data)), rate); got++;
+          }
+        }
+      }
+      if (got) { this.model = m; return; }
+      err = new Error('Ses gelmedi');
+    }
+    // Akış desteklenmiyorsa: tek parça halinde al
+    if (!this.noStream && err && !/kota/.test(err.message)) this.noStream = true;
+    const blob = await this.synth(text, lang);
+    const ab = await blob.arrayBuffer();
+    onChunk(pcm16ToFloat(new Uint8Array(ab, 44)), 24000);
+  },
+  async synth(text, lang = 'tr') {
+    const models = this.model ? [this.model] : this.MODELS;
+    let err;
+    for (const m of models) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(S.geminiKey)}`,
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: this.body(text, lang) });
+      if (res.status === 404 || res.status === 400) { err = new Error('TTS ' + res.status); continue; }
+      if (res.status === 429) { this.off = true; throw new Error('Gemini ses kotası doldu'); }
+      if (!res.ok) throw new Error('TTS ' + res.status);
+      const j = await res.json();
+      const part = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts || []).find(p => p.inlineData);
+      if (!part) throw new Error('Ses gelmedi');
+      this.model = m;
+      const rate = +((part.inlineData.mimeType || '').match(/rate=(\d+)/) || [0, 24000])[1];
+      return pcmToWav(b64ToBytes(part.inlineData.data), rate);
+    }
+    throw err || new Error('Gemini ses modeli bulunamadı');
+  }
+};
+function pcm16ToFloat(bytes) {
+  const n = Math.floor(bytes.length / 2), out = new Float32Array(n), dv = new DataView(bytes.buffer, bytes.byteOffset, n * 2);
+  for (let i = 0; i < n; i++) out[i] = dv.getInt16(i * 2, true) / 32768;
+  return out;
+}
+// Gelen ses parçalarını boşluksuz arka arkaya çalar
+function makePcmPlayer() {
+  outCtx = outCtx || new AudioContext();
+  outCtx.resume().catch(() => {});
+  outAnalyser = outAnalyser || (() => { const a = outCtx.createAnalyser(); a.fftSize = 512; a.connect(outCtx.destination); return a; })();
+  let next = 0, sources = [], ended = null, pending = 0, closed = false, stopped = false;
+  const finish = () => { if (ended && closed && pending === 0) { speakingAudio = false; ended(); ended = null; } };
+  return {
+    push(f, rate) {
+      if (stopped || !f.length) return;
+      const b = outCtx.createBuffer(1, f.length, rate); b.copyToChannel(f, 0);
+      const src = outCtx.createBufferSource(); src.buffer = b; src.connect(outAnalyser);
+      next = Math.max(next, outCtx.currentTime + 0.04);
+      src.start(next); next += b.duration; sources.push(src); pending++; speakingAudio = true;
+      src.onended = () => { pending--; finish(); };
+    },
+    close() { closed = true; return new Promise((r) => { ended = r; finish(); }); },
+    stop() { stopped = true; closed = true; sources.forEach(x => { try { x.stop(); } catch {} }); pending = 0; speakingAudio = false; if (ended) { ended(); ended = null; } }
+  };
+}
+// Bir metni hemen indirmeye başla (ön yükleme); sırası gelince akarak çal
+function geminiItem(text, lang) {
+  const it = { chunks: [], done: false, err: null, wake: null };
+  const poke = () => { if (it.wake) { const w = it.wake; it.wake = null; w(); } };
+  GeminiTTS.stream(text, lang, (f, rate) => { it.chunks.push([f, rate]); poke(); })
+    .then(() => { it.done = true; poke(); }, (e) => { it.err = e; it.done = true; poke(); });
+  return it;
+}
+async function playGeminiItem(it, tok, fallbackText, lang) {
+  const pl = makePcmPlayer();
+  Speaker.curEnd = () => pl.stop();
+  let i = 0;
+  const firstWait = Date.now();
+  while (true) {
+    if (tok !== Speaker.token) { pl.stop(); return; }
+    while (i < it.chunks.length) { const [f, r] = it.chunks[i++]; pl.push(f, r); }
+    if (it.done) break;
+    // İlk ses 7 sn içinde gelmezse bekletme: hızlı sese geç
+    if (i === 0 && Date.now() - firstWait > 7000) { it.err = new Error('Gemini sesi gecikti'); break; }
+    await new Promise((r) => { it.wake = r; setTimeout(r, 250); });
+  }
+  if (i === 0 && it.err) { pl.stop(); Voice.fallback(it.err.message); await systemSay(fallbackText, lang); return; }
+  await pl.close();
+  Speaker.curEnd = null;
+}
+
+/* --- Piper: bilgisayarda çalışan doğal erkek sesi (yedek) --- */
+const Piper = {
+  gen: null,
+  async load(onPct) {
+    const vid = S.voice.startsWith('piper:') ? S.voice.slice(6) : 'tr_TR-dfki-medium';
+    const lib = await import('https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm');
+    const prog = (p) => { if (p && p.total) onPct(Math.round(p.loaded / p.total * 100)); };
+    const Cls = lib.TtsSession || lib.TTSSession;
+    if (Cls && Cls.create) { const sess = await Cls.create({ voiceId: vid, progress: prog, logger: () => {} }); this.gen = (t) => sess.predict(t); }
+    else this.gen = (t) => lib.predict({ text: t, voiceId: vid }, prog);
+    const t0 = performance.now(); await this.gen('Merhaba.');
+    return Math.round(performance.now() - t0);
+  }
+};
+
+// Ses seçimi (otomatik): Gemini (en gerçekçi) → Edge doğal sesi → Piper → bilgisayarın sesi
+const Voice = {
+  mode: 'system', slowCount: 0,
+  async load(onPct) {
+    await voicesReady();
+    if (S.voice === 'system') { this.mode = 'system'; return 'Bilgisayarın sesi'; }
+    if ((S.voice === 'auto' || S.voice.startsWith('gemini:')) && S.geminiKey) {
+      try {
+        const t0 = performance.now(); let first = 0;
+        await GeminiTTS.stream('Merhaba.', 'tr', () => { if (!first) first = performance.now() - t0; });
+        this.mode = 'gemini';
+        return `Ultra gerçekçi · Gemini ${GeminiTTS.voice()} · ilk ses ${Math.round(first)} ms`;
+      }
+      catch (e) { console.warn('Gemini TTS', e); diag('voice', 'wait', 'Gemini sesi açılamadı, diğer sesler deneniyor…'); }
+    }
+    if ((S.voice === 'auto' || S.voice === 'natural') && naturalMale()) { this.mode = 'natural'; return 'Doğal kadın sesi · ' + naturalMale().name.replace(/Microsoft |\s*-.*$/g, ''); }
+    // (Piper'da Türkçe kadın sesi yok → FRIDAY cihazın kadın sesini kullanır)
+    this.mode = 'system';
+    return anyTurkish() ? 'Bilgisayarın sesi · ' + anyTurkish().name : 'Bilgisayarın sesi';
+  },
+  fallback(reason) {
+    const prev = this.mode;
+    this.mode = (prev === 'gemini' && naturalMale()) ? 'natural' : (prev !== 'piper' && Piper.gen ? 'piper' : 'system');
+    diag('voice', 'warn', reason + ' — ' + ({ natural: 'Edge doğal kadın sesine', piper: 'Piper sesine', system: 'sistem sesine' }[this.mode]) + ' geçildi');
+  }
+};
+const cleanSpeech = (t) => tidy(t || '').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/[*_#>`~|“”"]/g, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+function sentences(t, max = 120) {
+  const parts = t.match(/[^.!?…]+[.!?…]*/g) || [t], out = []; let cur = '';
+  for (const p of parts) { if ((cur + p).length > max && cur.trim()) { out.push(cur.trim()); cur = p; } else cur += p; }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+function systemSay(text, lang = 'tr') {
+  return new Promise((res) => {
+    if (!('speechSynthesis' in window)) return res();
+    const v = lang === 'en' ? englishVoice() : anyTurkish();
+    const u = new SpeechSynthesisUtterance(text);
+    const natural = v && /natural|online/i.test(v.name);
+    u.lang = lang === 'en' ? ((v && v.lang) || 'en-GB') : 'tr-TR'; if (v) u.voice = v; u.rate = natural ? 1.07 : 1.06; u.pitch = natural ? 1.0 : 1.05;
+    let done = false; const fin = () => { if (!done) { done = true; clearTimeout(g); res(); } };
+    const g = setTimeout(fin, 4000 + text.length * 110);
+    u.onend = fin; u.onerror = fin;
+    speechSynthesis.speak(u);
+  });
+}
+let outCtx = null, outAnalyser = null, speakingAudio = false;
+function playBlob(blob) {
+  return new Promise((res) => {
+    const url = URL.createObjectURL(blob), a = new Audio(url);
+    try {
+      outCtx = outCtx || new AudioContext();
+      const src = outCtx.createMediaElementSource(a);
+      outAnalyser = outAnalyser || outCtx.createAnalyser(); outAnalyser.fftSize = 512;
+      src.connect(outAnalyser); outAnalyser.connect(outCtx.destination);
+      outCtx.resume().catch(() => {});
+    } catch {}
+    Speaker.cur = a; speakingAudio = true;
+    let ended = false;
+    const end = () => { if (ended) return; ended = true; speakingAudio = false; Speaker.curEnd = null; URL.revokeObjectURL(url); res(); };
+    Speaker.curEnd = end;
+    a.onended = end; a.onerror = end;
+    a.play().catch(end);
+  });
+}
+const Speaker = {
+  token: 0, cur: null,
+  curEnd: null,
+  stop() { this.token++; if (this.cur) { try { this.cur.pause(); } catch {} this.cur = null; } if (this.curEnd) this.curEnd(); if ('speechSynthesis' in window) speechSynthesis.cancel(); },
+  // lang: cevabın ana dili ('tr' | 'en'). Türkçe cevaptaki İngilizce parçalar İngilizce sesle okunur.
+  begin(lang = convLang) {
+    this.stop();
+    const tok = this.token;
+    let play = Promise.resolve(), gen = Promise.resolve(), count = 0, held = '';
+    const queueAudio = (c, maker, segLang) => {
+      const audio = gen.then(maker).catch((e) => { console.warn('Ses', e); return { err: e }; });
+      gen = audio.catch(() => {});
+      play = play.then(async () => {
+        if (tok !== this.token) return;
+        const b = await audio;
+        if (tok !== this.token) return;
+        if (b && !b.err) await playBlob(b);
+        else { if (Voice.mode === 'gemini' || Voice.mode === 'piper') Voice.fallback((b && b.err && b.err.message) || 'Ses hatası'); await systemSay(stripTags(c), segLang); }
+      });
+    };
+    const sayLater = (t, l) => { play = play.then(() => tok === this.token ? systemSay(t, l) : null); };
+    return {
+      push: (text) => {
+        if (!S.speak) return;
+        const clean = cleanSpeech(text); if (!clean) return;
+        if (Voice.mode === 'gemini' && !GeminiTTS.off) {
+          // Gemini iki dili de doğal telaffuz eder. İlk cümle anında akarak çalar; gerisi tek parça (kota idareli)
+          const t = stripTags(clean);
+          if (count++ === 0) { const it = geminiItem(t, lang); play = play.then(() => tok === this.token ? playGeminiItem(it, tok, t, lang) : null); }
+          else held += (held ? ' ' : '') + t;
+          return;
+        }
+        for (const c of sentences(clean)) {
+          for (const seg of splitLang(c, lang)) {
+            const t = seg.text.trim(); if (!t) continue;
+            if (seg.lang === 'en') { sayLater(t, 'en'); continue; }           // İngilizce parça → İngilizce ses
+            if (Voice.mode === 'piper' && Piper.gen) {
+              queueAudio(t, async () => {
+                const t0 = performance.now(); const b = await Piper.gen(t); const ms = performance.now() - t0;
+                if (ms > 900 + t.length * 75 && ++Voice.slowCount >= 2) Voice.fallback('Doğal ses yavaş kaldı');
+                return b;
+              }, 'tr');
+            } else sayLater(t, 'tr');
+          }
+        }
+      },
+      done: () => {
+        if (held) { const h = held; held = ''; const it = geminiItem(h, lang); play = play.then(() => tok === this.token ? playGeminiItem(it, tok, h, lang) : null); }
+        return play;
+      }
+    };
+  }
+};
+function sayNow(text, lang = convLang) { const s = Speaker.begin(lang); s.push(text); return s.done(); }
+// Kürenin seviyesi
+const anBuf = new Uint8Array(256);
+function currentLevel() {
+  if (state === 'speaking') {
+    if (speakingAudio && outAnalyser) {
+      outAnalyser.getByteTimeDomainData(anBuf); let s = 0;
+      for (let i = 0; i < anBuf.length; i++) { const x = (anBuf[i] - 128) / 128; s += x * x; }
+      return Math.sqrt(s / anBuf.length) * 4;
+    }
+    return 0.25 + 0.2 * Math.sin(performance.now() / 120);
+  }
+  if (state === 'thinking') return 0.15;
+  if (state === 'listening' || state === 'hearing') return micLevel * 9;
+  return 0.02;
+}
+
+/* =====================================================================
+   KONUŞMA DÖNGÜSÜ
+   ===================================================================== */
+let waitingCommand = false;
+const ONE_WORD_OK = new Set(['hatırlatıcılarım', 'hatırlatmalarım', 'notlarım', 'alarmlarım', 'merhaba', 'selam', 'günaydın', 'teşekkürler', 'teşekkür', 'sağol', 'sağ', 'saat', 'hava', 'dolar', 'euro', 'nasılsın', 'iyiyim',
+  'dur', 'durdur', 'devam', 'sonraki', 'geç', 'kapat', 'sus', 'yeter',
+  'stop', 'pause', 'resume', 'continue', 'next', 'skip', 'hello', 'hi', 'thanks', 'louder', 'quieter']);
+async function onUtterance(raw, lang) {
+  if (Teach.on) { Teach.take(raw); return; }
+  if (busy) return;
+  const j = stripFriday(raw);
+  // "Friday" kelimesi İngilizce sayılmasın: dili komutun geri kalanından anla
+  if (j.found && j.rest && S.speechLang === 'auto') lang = detectLang(j.rest);
+  showHeard(j.found ? j.fixed : raw);
+  if (/(friday|adını|ismini|adın[ıi]) .*öğret|öğret.*(adını|ismini|friday)|fridayi öğren/.test(norm(raw))) { Teach.start(); return; }
+  if (S.listen === 'friday' && !j.found && !waitingCommand) { backToListening(); return; }
+  // Müzik çalarken şarkı sözlerine cevap verme: sadece "Friday" ile başlayan komutları dinle
+  if (musicOn() && !j.found && !waitingCommand) { showHeard(''); backToListening(); return; }
+  const cmd = (j.found ? (j.rest || '') : raw).trim();
+  const words = norm(cmd).split(' ').filter(Boolean);
+  waitingCommand = false;
+  if (!words.length || (words.length === 1 && !ONE_WORD_OK.has(words[0]))) {
+    // "Friday" ya da tek kelime: hemen "Söyle bakalım?" de ve dinle
+    busy = true; earsOff(); setState('speaking');
+    const ul = S.speechLang === 'auto' ? (words.length ? (lang || detectLang(cmd)) : convLang) : S.speechLang;
+    const r = ul === 'en' ? ['Yep?', 'What\'s the craic?', 'I\'m all ears!', 'Go on, I\'m listening.'][Math.floor(Math.random() * 4)]
+      : ['Söyle bakalım?', 'Buradayım!', 'Dinliyorum, anlat!', 'Evet, evet?'][Math.floor(Math.random() * 4)];
+    showReply(r); await sayNow(r, ul);
+    busy = false; waitingCommand = true; backToListening();
+    return;
+  }
+  await respond(cmd, lang);
+}
+async function respond(text, lang) {
+  // Cevap dili: kullanıcı hangi dilde konuştuysa o (ayarda sabitlenmişse o dil)
+  const ul = S.speechLang !== 'auto' ? S.speechLang : (lang || detectLang(text));
+  const sw = langSwitch(norm(text), text);
+  setConvLang(sw || ul);
+  if (sw) {
+    busy = true; earsOff(); setState('speaking');
+    const m = sw === 'en' ? `Of course, ${sirOr()}. We'll speak English from now on.` : `Tabii ${sirOr()}, bundan sonra Türkçe konuşalım.`;
+    showReply(m); logMsg('user', text); logMsg('bot', m); await sayNow(m, sw);
+    busy = false; backToListening(); return;
+  }
+  busy = true; earsOff(); showLink(null); Player.duck();
+  logMsg('user', text);
+  setState('thinking');
+  showReply('');
+  const sp = Speaker.begin(convLang);
+  let reply = '', action = null;
+  try {
+    const sk = await skills(text);
+    let isSkill = false;
+    let play = null;
+    if (sk) {
+      isSkill = true;
+      reply = sk.reply; action = sk.action || null; play = sk.play || null;
+      showReply(reply); setState('speaking'); sp.push(reply);
+    } else {
+      const onText = (v) => showReply(v);
+      const onSentence = (x) => { if (state !== 'speaking') setState('speaking'); sp.push(x); };
+      // Güncel/gerçek bilgi gereken sorularda önce internette araştır
+      const n = norm(text);
+      const geminiSearches = S.brain === 'gemini' && S.geminiKey && Grounding.ok !== false;
+      const claudeSearches = S.brain === 'claude' && S.apiKey;
+      let web = null;
+      if (looksFactual(n) && !geminiSearches && !claudeSearches) {
+        setState('thinking', 'İnternette araştırıyorum…');
+        sp.push(['Hemen bakıyorum.', 'Bir saniye, araştırıyorum.', 'Kontrol ediyorum.'][Math.floor(Math.random() * 3)]);
+        web = await research(text, S.brain === 'local');
+        if (web) logMsg('sys', '🔎 Kaynaklar: ' + web.sources.join(' · '));
+        setState('thinking');
+      }
+      const ctx = web ? web.context : '';
+      history.push({ role: 'user', content: text });
+      let r;
+      try {
+        if (S.brain === 'gemini' && S.geminiKey) {
+          try { r = await askGemini(onText, onSentence, ctx); }
+          catch (e) { if (!Local.engine) throw e; logMsg('sys', 'Gemini: ' + e.message + ' — yerel yapay zekâ cevaplıyor'); r = await askLocal(onText, onSentence, ctx); }
+        } else if (S.brain === 'claude' && S.apiKey) r = await askClaude(onText, onSentence);
+        else r = await askLocal(onText, onSentence, ctx);
+      } finally { history.pop(); }
+      reply = r.reply; action = r.action; play = r.play || null;
+    }
+    reply = reply || `Tamamdır, ${hitap()}.`;
+    history.push({ role: 'user', content: text, skill: isSkill }, { role: 'assistant', content: stripTags(reply), skill: isSkill });
+    if (history.length > 40) history = history.slice(-40);
+    store.set('history', history);
+    showReply(reply); logMsg('bot', reply, action);
+    if (state !== 'speaking') setState('speaking');
+    const found = play ? findMusic(play).catch(() => null) : null; // konuşurken şarkıyı ara
+    await sp.done();
+    if (play) {
+      const msg = await startMusic(play, await found);
+      if (msg) { showReply(msg); logMsg('sys', msg); setState('speaking'); await sayNow(msg); }
+      else logMsg('sys', '🎵 ' + ((Player.list[Player.idx] || {}).title || play));
+    } else if (action) openLink(action);
+  } catch (e) {
+    console.error(e);
+    const msg = /hazır değil/.test(e.message) ? (IS_PHONE ? L(`Bu soruyu cevaplamam için bir yapay zekâ anahtarı gerekiyor, ${hitap()}. Sağ üstteki ayarlardan Gemini anahtarını gir; hava durumu, saat, müzik ve hatırlatıcılar ise şimdiden çalışıyor.`, `I need an AI key to answer that, ${sirOr()}. Please add your Gemini key in settings; weather, time, music and reminders already work.`) : `Yapay zekâ henüz hazır değil, ${hitap()}. Ayarlardaki sistem durumuna bakabilirsin.`) : `Bir sorun çıktı, ${hitap()}: ${e.message}`;
+    showReply(msg); logMsg('sys', msg); setState('error');
+    await sayNow(msg);
+  }
+  busy = false;
+  backToListening();
+}
+function openLink(a) {
+  const w = window.open(a.url, '_blank', 'noopener');
+  if (!w) { showLink(a); showReply('Tarayıcı açılır pencereyi engelledi; açmak için aşağıdaki bağlantıya tıkla.'); }
+  else showLink(a);
+}
+
+/* =====================================================================
+   AÇILIŞ
+   ===================================================================== */
+let booted = false;
+function waitClick() {
+  return new Promise((res) => {
+    const f = () => { document.removeEventListener('pointerdown', f, true); document.removeEventListener('keydown', f, true); res(); };
+    document.addEventListener('pointerdown', f, true); document.addEventListener('keydown', f, true);
+  });
+}
+async function boot() {
+  if (booted) return; booted = true;
+  $('#bootHint').textContent = 'Sistemler hazırlanıyor… (ilk açılışta indirme birkaç dakika sürebilir)';
+  $('#bootList').classList.remove('hidden');
+  $('#btnStart').disabled = true;
+  setState('boot', 'Başlatılıyor');
+
+  // 1) Mikrofon
+  diag('mic', 'wait', 'İzin bekleniyor…');
+  let micOk = false;
+  if (IS_PHONE && SR) { micOk = true; diag('mic', 'ok', IS_IOS ? 'iPhone mikrofonu (Apple ses tanıma)' : 'Telefon mikrofonu (Google ses tanıma)'); }
+  else try {
+    await Mic.start(); Mic.onFrame = (d, r) => { if (PTT.on) PTT.buf.push(new Float32Array(d)); else VAD.frame(d, r); };
+    if (!Mic.running()) {
+      $('#bootHint').textContent = 'Devam etmek için ekrana bir kez tıklayın';
+      await waitClick(); await Mic.ctx.resume().catch(() => {});
+    }
+    micOk = true; diag('mic', 'ok', `Açık · ${Mic.rate / 1000} kHz`);
+  } catch (e) {
+    diag('mic', 'bad', e.name === 'NotAllowedError' ? 'İzin verilmedi — adres çubuğundan mikrofona izin verin' : (e.name === 'NotFoundError' ? 'Mikrofon bulunamadı' : e.message));
+  }
+
+  // 2) Kulaklar, beyin, ses ve servis kontrolü — hepsi aynı anda
+  const useNative = !!SR && !IS_OPERA; // Chrome/Safari'nin kendi tanıması daha hızlı; Opera GX'te Whisper
+  const ears = (async () => {
+    if (!micOk) { diag('ears', 'bad', 'Mikrofon olmadan çalışamaz'); return; }
+    if (useNative) { earsKind = 'native'; diag('ears', 'ok', IS_IOS ? 'Apple ses tanıma (Türkçe / English)' : IS_PHONE ? 'Google ses tanıma (Türkçe / English)' : 'Tarayıcı tanıması'); return; }
+    if (IS_PHONE) { diag('ears', 'bad', 'Bu tarayıcıda ses tanıma yok — Safari ile açın'); return; } // telefonda ağır model yükleme
+    diag('ears', 'wait', 'Hazırlanıyor…');
+    try { const n = await Whisper.load(p => diag('ears', 'wait', `İndiriliyor %${p}`)); earsKind = 'whisper'; diag('ears', 'ok', n); }
+    catch (e) {
+      if (SR && !IS_OPERA) { earsKind = 'native'; diag('ears', 'warn', 'Whisper yüklenemedi, tarayıcı tanıması kullanılıyor'); }
+      else diag('ears', 'bad', 'Yüklenemedi: ' + e.message);
+    }
+  })();
+  const brain = (async () => {
+    if (IS_PHONE && S.brain === 'local' && S.localModel === 'auto') {
+      diag('brain', 'warn', 'iPhone’da yerel yapay zekâ kapalı (bellek yetmez). Ayarlar’dan Gemini (ücretsiz) ya da Claude anahtarı gir');
+      return;
+    }
+    if (S.brain === 'claude') {
+      if (!S.apiKey) { diag('brain', 'bad', 'Claude API anahtarı girilmemiş — Ayarlar'); return; }
+      diag('brain', 'wait', 'Claude anahtarı kontrol ediliyor…');
+      try {
+        const r = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': S.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } });
+        if (r.ok) diag('brain', 'ok', (CLAUDE_MODELS[S.claudeModel] || 'Claude') + ' · hazır');
+        else diag('brain', 'bad', claudeError(r.status, await r.json().catch(() => ({}))));
+      } catch (e) { diag('brain', 'bad', 'Claude’a ulaşılamadı: ' + e.message); }
+      return;
+    }
+    if (S.brain === 'gemini') {
+      if (!S.geminiKey) { diag('brain', 'bad', 'Gemini anahtarı girilmemiş — Ayarlar'); return; }
+      diag('brain', 'wait', 'Gemini kontrol ediliyor…');
+      try { await getJSON(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(S.geminiKey)}&pageSize=1`, 6000); diag('brain', 'ok', 'Gemini · akıllı mod'); }
+      catch (e) { diag('brain', 'bad', /400|403/.test(e.message) ? 'Gemini anahtarı geçersiz' : 'Gemini’ye ulaşılamadı: ' + e.message); }
+      return;
+    }
+    diag('brain', 'wait', 'Hazırlanıyor…');
+    let tryName = '';
+    try { const n = await Local.load(p => diag('brain', 'wait', `${tryName} yükleniyor %${p}`), (m) => { tryName = m; }); diag('brain', 'ok', n); }
+    catch (e) { diag('brain', 'bad', 'Yüklenemedi: ' + e.message + (IS_PHONE ? ' — iPhone için Ayarlar’dan Gemini (ücretsiz) ya da Claude anahtarı gir' : '')); }
+  })();
+  const voice = (async () => {
+    diag('voice', 'wait', 'Hazırlanıyor…');
+    try { const n = await Voice.load(p => diag('voice', 'wait', `İndiriliyor %${p}`)); diag('voice', 'ok', n); }
+    catch (e) { Voice.mode = 'system'; diag('voice', 'warn', 'Doğal ses yüklenemedi, bilgisayarın sesi kullanılıyor'); console.warn(e); }
+  })();
+  const net = (async () => {
+    diag('net', 'wait', 'Kontrol ediliyor…');
+    try { await getJSON('https://api.open-meteo.com/v1/forecast?latitude=41&longitude=29&current=temperature_2m', 5000); diag('net', 'ok', 'Çalışıyor'); }
+    catch (e) { diag('net', 'bad', 'Ulaşılamadı (' + e.message + ')'); }
+  })();
+  await Promise.all([ears, brain, voice, net]);
+
+  store.set('booted', true);
+  if (IS_PHONE) keepAwake();
+  await sleep(500);
+  $('#boot').classList.add('gone');
+  const ready = earsKind !== 'none';
+  setState('speaking');
+  const HELLO_TR = ['Selam! FRIDAY burada. Bugün neyi hallediyoruz?', 'Ben geldim! Ne yapıyoruz, anlat bakalım.', 'FRIDAY hazır! Kahveni aldıysan başlayabiliriz.', 'Hoş geldin! Bugün dünyayı mı kurtarıyoruz, yoksa sadece müzik mi açıyoruz?'];
+  const HELLO_EN = ['Hiya! FRIDAY here. What are we getting up to today?', 'Well, look who it is! What\'s the craic?'];
+  const pool = convLang === 'en' ? HELLO_EN : HELLO_TR;
+  const hello = ready ? (S.name ? pool[Math.floor(Math.random() * pool.length)].replace(/^(Selam|Hiya|Hoş geldin)!/, `$1 ${S.name}!`) : pool[Math.floor(Math.random() * pool.length)])
+    : L('Sesli dinleme başlatılamadı, şimdilik yazışalım!', 'Couldn\'t start listening, so we\'ll have to type for now!');
+  showReply(hello);
+  await sayNow(hello);
+  if (ready) backToListening(); else { setState('error', 'Sesli dinleme kapalı — Ayarlar’a bak'); }
+}
+
+/* =====================================================================
+   DÜĞMELER
+   ===================================================================== */
+$('#btnStart').addEventListener('click', boot);
+document.addEventListener('keydown', (e) => {
+  const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if (e.key === 'Escape') { Speaker.stop(); if (state === 'speaking') showReply(''); }
+  if (e.code === 'Space' && !typing && !e.repeat && booted) { e.preventDefault(); PTT.start(); }
+});
+document.addEventListener('keyup', (e) => {
+  const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if (e.code === 'Space' && !typing) { e.preventDefault(); PTT.stop(); }
+});
+$('#orb').addEventListener('click', () => { if (state === 'speaking') Speaker.stop(); });
+// Beklenmeyen hataları sessizce yutma: sistem durumuna yaz
+window.addEventListener('unhandledrejection', (e) => { console.warn(e.reason); });
+window.addEventListener('error', (e) => { logMsg('sys', 'Hata: ' + (e.message || 'bilinmeyen')); });
+$('#typer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = $('#input').value.trim(); $('#input').value = '';
+  if (!v || busy) return;
+  Speaker.stop(); earsOff(); showHeard(v); respond(v);
+});
+$('#btnPause').addEventListener('click', () => {
+  if (IS_PHONE) {
+    if (state === 'speaking') { Speaker.stop(); return; }
+    if (Native.needTap || paused || state === 'paused') {
+      Native.needTap = false; paused = false; document.body.classList.remove('paused');
+      if (!busy) { setState('listening'); Native.start(); }  // dokunma anında başlat (iPhone izni)
+      return;
+    }
+  }
+  paused = !paused; document.body.classList.toggle('paused', paused);
+  if (paused) { earsOff(); if (!busy) setState('paused'); } else if (!busy) backToListening();
+});
+const openPanel = (id) => { document.querySelectorAll('.panel').forEach(p => p.classList.toggle('open', p.id === id && !p.classList.contains('open'))); };
+$('#btnLog').addEventListener('click', () => openPanel('logPanel'));
+$('#btnSet').addEventListener('click', () => { fillSettings(); openPanel('setPanel'); });
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('.panel').classList.remove('open')));
+$('#btnClear').addEventListener('click', () => { history = []; store.set('history', history); renderLog(); });
+function fillSettings() {
+  if (IS_PHONE && !fillSettings.done) { // telefonda sadece telefona uygun modeller
+    fillSettings.done = true;
+    $('#sLocal').innerHTML = '<option value="auto">Kapalı — iPhone için önerilen</option><option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — deneysel, çökebilir</option>';
+  }
+  $('#sListen').value = S.listen; $('#sWhisper').value = S.whisper; $('#sBrain').value = S.brain; $('#sLocal').value = S.localModel;
+  $('#sKey').value = S.apiKey; $('#sGemini').value = S.geminiKey; $('#sClaudeModel').value = S.claudeModel; $('#sMusic').value = S.musicWhere; $('#sSpeechLang').value = S.speechLang;
+  $('#sSens').value = S.sens; $('#sensVal').textContent = S.sens + '/10'; $('#sVoice').value = S.voice; $('#sSpeak').checked = S.speak; $('#sName').value = S.name; $('#sCity').value = S.city;
+  brainRows();
+}
+function brainRows() {
+  const b = $('#sBrain').value;
+  $('#rowKey').classList.toggle('hidden', b !== 'claude');
+  $('#rowGemini').classList.toggle('hidden', b !== 'gemini');
+  $('#rowLocal').classList.toggle('hidden', b !== 'local');
+}
+$('#sBrain').addEventListener('change', brainRows);
+$('#sSens').addEventListener('input', () => { $('#sensVal').textContent = $('#sSens').value + '/10'; S.sens = +$('#sSens').value; });
+$('#btnSave').addEventListener('click', () => {
+  const before = JSON.stringify([S.whisper, S.brain, S.localModel, S.voice, S.geminiKey, S.apiKey]);
+  S.listen = $('#sListen').value; S.whisper = $('#sWhisper').value; S.brain = $('#sBrain').value; S.localModel = $('#sLocal').value;
+  S.sens = +$('#sSens').value; S.claudeModel = $('#sClaudeModel').value;
+  S.speechLang = $('#sSpeechLang').value;
+  if (S.speechLang !== 'auto') setConvLang(S.speechLang);
+  if (S.musicWhere !== $('#sMusic').value) { S.musicWhere = $('#sMusic').value; store.set('embedFailed', false); }
+  S.apiKey = $('#sKey').value.trim(); S.geminiKey = $('#sGemini').value.trim(); S.voice = $('#sVoice').value; S.speak = $('#sSpeak').checked; S.name = $('#sName').value.trim();
+  if (S.city !== $('#sCity').value.trim()) { S.city = $('#sCity').value.trim(); store.set('loc', null); }
+  saveSettings();
+  $('#setPanel').classList.remove('open');
+  if (before !== JSON.stringify([S.whisper, S.brain, S.localModel, S.voice, S.geminiKey, S.apiKey])) {
+    if (confirm('Bu değişiklik için FRIDAY yeniden başlatılmalı. Şimdi yeniden başlatılsın mı?')) location.reload();
+  } else if (state === 'listening') setState('listening');
+});
+$('#btnReload').addEventListener('click', () => location.reload());
+setInterval(() => { const b = $('#meterBar'); if (b) b.style.width = Math.min(100, micLevel * 900) + '%'; }, 80);
+
+/* Başlangıç */
+renderLog();
+reminders.forEach(armReminder);
+renderMemory();
+renderWake();
+$('#pPlay').addEventListener('click', () => Player.playing ? Player.pause() : Player.resume());
+$('#pNext').addEventListener('click', () => Player.next());
+$('#pClose').addEventListener('click', () => { Player.stop(); });
+$('#pClick').addEventListener('click', () => Player.clickToPlay());
+$('#btnTeach').addEventListener('click', () => Teach.start());
+$('#btnTeachClear').addEventListener('click', () => { S.wakeVariants = []; saveSettings(); renderWake(); });
+diag('mic', '', '—');
+if (store.get('booted', false) && !IS_PHONE) boot(); // daha önce başlatıldıysa tıklamadan başla (telefonlar dokunma ister)
+if (IS_PHONE) $('#bootHint').textContent = 'Başlatmak için dokunun';
+// Telefonda: ekran açık kalsın, uygulamaya dönünce dinlemeye devam et
+let wakeLock = null;
+async function keepAwake() { try { if (IS_PHONE && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {} }
+document.addEventListener('visibilitychange', () => {
+  if (!IS_PHONE || !booted) return;
+  if (document.hidden) { earsOff(); }
+  else { keepAwake(); if (!busy) backToListening(); }
+});
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
