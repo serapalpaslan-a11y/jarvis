@@ -320,6 +320,11 @@ html.phone label.desk-only,html.phone small.desk-only,html.phone div.desk-only{d
         <option value="system">Cihazın kendi kadın sesi (en hızlı)</option>
       </select></label>
     <small>Otomatik mod: Microsoft Edge'de Emel sesini, diğer tarayıcılarda Google kadın sesini kullanır. Gemini sesleri daha gerçekçi ama ücretsiz kotası günde ~10 cevaplık.</small>
+    <label>İngilizce isimler (Türkçe cevapta)
+      <select id="sMixVoice">
+        <option value="same">Aynı sesle oku, ses değişmesin (önerilen)</option>
+        <option value="switch">İngilizce sesle oku (ses değişir)</option>
+      </select></label>
     <label class="row"><input id="sSpeak" type="checkbox"> Cevapları sesli oku</label>
 
     <h3>Hafıza</h3>
@@ -414,7 +419,10 @@ function setState(st, label) {
   $('#status').textContent = label || (LABEL[st] ? LABEL[st]() : '');
 }
 function showHeard(t) { $('#heard').textContent = t ? '“' + t + '”' : ''; }
-function showReply(t) { $('#reply').textContent = tidy((t || '').replace(/\[\/?(en|tr)\]/g, '')); }
+const forShow = (t) => String(t || '').replace(/\[en\]([^\[\]|]*)\|[^\[\]]*\[\/en\]/g, '$1').replace(/\[\/?(en|tr)\]/g, '');
+// Sesli okuma: Türkçe cevapta İngilizce isimlerin Türkçe okunuşunu kullan (ses değişmesin)
+const forSay = (t) => String(t || '').replace(/\[en\]([^\[\]|]*)\|([^\[\]]*)\[\/en\]/g, '$2').replace(/\[\/?(en|tr)\]/g, '');
+function showReply(t) { $('#reply').textContent = tidy(forShow(t)); }
 function showLink(action) {
   const c = $('#linkCard');
   if (!action) { c.classList.add('hidden'); c.innerHTML = ''; return; }
@@ -426,7 +434,7 @@ function showLink(action) {
 }
 function logMsg(role, text, action) {
   const d = document.createElement('div');
-  d.className = 'm ' + role; d.textContent = tidy((text || '').replace(/\[\/?(en|tr)\]/g, ''));
+  d.className = 'm ' + role; d.textContent = tidy(forShow(text));
   if (action) { const a = document.createElement('a'); a.href = action.url; a.target = '_blank'; a.textContent = ' ↗ ' + (action.label || 'Aç'); d.appendChild(a); }
   $('#log').appendChild(d); $('#log').scrollTop = 1e9;
 }
@@ -975,7 +983,9 @@ function englishness(tok) {
 function looksEnglishToken(tok) { return englishness(tok) >= 2; }
 // "[en]…[/en]" etiketleri + bilinen adlar + sezgisel tarama → [{lang, text}]
 function splitLang(text, base) {
-  if (base === 'en') return [{ lang: 'en', text: text.replace(/\[\/?(en|tr)\]/g, '') }];
+  // Tek ses: cevabın tamamı aynı sesle okunur, ortada ses değişmez
+  if (S.mixVoice !== 'switch') return [{ lang: base === 'en' ? 'en' : 'tr', text: base === 'en' ? forShow(text) : forSay(text) }];
+  if (base === 'en') return [{ lang: 'en', text: forShow(text) }];
   let marked = text;
   for (const k of knownEnglish) if (k && k.length > 2) marked = marked.split(k).join('[en]' + k + '[/en]');
   marked = marked.replace(/\[en\]\s*\[en\]/g, '[en]').replace(/\[\/en\]\s*\[\/en\]/g, '[/en]');
@@ -1019,7 +1029,7 @@ function splitLang(text, base) {
   }
   return out.filter(s => s.text.trim());
 }
-const stripTags = (t) => (t || '').replace(/\[\/?(en|tr)\]/g, '');
+const stripTags = (t) => forShow(t);
 
 /* --- İngilizce ses seçimi (Friday'e yakışır: İngiliz aksanlı erkek ses öncelikli) --- */
 function englishVoice() {
@@ -1919,7 +1929,8 @@ KURALLAR:
 - Her zaman kullanıcının SON mesajına cevap ver. Önceki konulara kendiliğinden geri dönme.
 - Kullanıcının sözleri ses tanıma ile yazıya çevriliyor; bazı kelimeler yanlış yazılmış olabilir. En mantıklı anlamı tahmin et. Gerçekten anlamadıysan "Hıh? Bir daha söyler misin?" gibi kısa ve sevimli bir şekilde sor.
 - Türkçe yaz; doğal, akıcı, günlük konuşma Türkçesi kullan. Çince karakter, emoji, liste, başlık kullanma.
-- Cevabında İngilizce bir ÖZEL İSİM geçerse (şarkı, grup, film, oyun, marka adı gibi; İngilizce cümle ya da deyim değil) onu [en] ile [/en] arasına yaz. Örnek: "[en]Back in Black[/en] mı? Zevkine bayıldım!" Türkçe ekleri etiketin dışında bırak: "[en]AC/DC[/en]'yi".
+- Cevabında İngilizce bir ÖZEL İSİM geçerse (şarkı, grup, film, oyun, marka adı gibi; İngilizce cümle ya da deyim değil) onu [en]Orijinal yazım|Türkçe harflerle okunuşu[/en] biçiminde yaz. Cevabın Türkçe bir sesle okunacak; okunuş kısmı, ismin İngilizce telaffuzunu Türkçe harflerle verir, sayılar da İngilizce okunur. Örnekler: "[en]Red Dead Redemption 2|Red Ded Ridempşın Tu[/en] efsane oyun!", "[en]Back in Black|Bek in Blek[/en] mı? Zevkine bayıldım!", "[en]AC/DC|Ey Si Di Si[/en]'yi açıyorum", "[en]Spotify|Spotifay[/en]". Türkçe ekleri etiketin dışında bırak.
+- [[CAL|...]] ve [[AC|...]] içine okunuş yazma, sadece orijinal adı yaz.
 - KISA cevap ver: genelde 1-3 cümle. Kullanıcı ayrıntı isterse uzat.
 - Emin olmadığın bilgiyi uydurma. "Erişimim yok" deme; FRIDAY gerektiğinde internette araştırabilir.
 - Şu an: ${now}.
@@ -2458,7 +2469,10 @@ const Speaker = {
     return {
       push: (text) => {
         if (!S.speak) return;
-        const clean = cleanSpeech(text); if (!clean) return;
+        // Gemini İngilizce isimleri kendisi doğru okur → orijinal isim; diğer seslerde tek ses + Türkçe okunuş
+        const pre = (Voice.mode === 'gemini' || lang === 'en') ? forShow(text)
+          : S.mixVoice !== 'switch' ? forSay(text) : String(text).replace(/\[en\]([^\[\]|]*)\|[^\[\]]*\[\/en\]/g, '[en]$1[/en]');
+        const clean = cleanSpeech(pre); if (!clean) return;
         if (Voice.mode === 'gemini' && !GeminiTTS.off) {
           // Gemini iki dili de doğal telaffuz eder. İlk cümle anında akarak çalar; gerisi tek parça (kota idareli)
           const t = stripTags(clean);
@@ -2772,7 +2786,7 @@ function fillSettings() {
     fillSettings.done = true;
     $('#sLocal').innerHTML = '<option value="auto">Kapalı — iPhone için önerilen</option><option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — deneysel, çökebilir</option>';
   }
-  $('#sListen').value = S.listen; $('#sWhisper').value = S.whisper; $('#sCloudEars').value = S.cloudEars === false ? 'off' : 'on'; $('#sBrain').value = S.brain; $('#sLocal').value = S.localModel;
+  $('#sListen').value = S.listen; $('#sWhisper').value = S.whisper; $('#sCloudEars').value = S.cloudEars === false ? 'off' : 'on'; $('#sMixVoice').value = S.mixVoice === 'switch' ? 'switch' : 'same'; $('#sBrain').value = S.brain; $('#sLocal').value = S.localModel;
   $('#sKey').value = S.apiKey; $('#sGemini').value = S.geminiKey; $('#sClaudeModel').value = S.claudeModel; $('#sMusic').value = S.musicWhere; $('#sSpeechLang').value = S.speechLang;
   $('#sSens').value = S.sens; $('#sensVal').textContent = S.sens + '/10'; $('#sVoice').value = S.voice; $('#sSpeak').checked = S.speak; $('#sName').value = S.name; $('#sCity').value = S.city;
   brainRows();
@@ -2787,7 +2801,7 @@ $('#sBrain').addEventListener('change', brainRows);
 $('#sSens').addEventListener('input', () => { $('#sensVal').textContent = $('#sSens').value + '/10'; S.sens = +$('#sSens').value; });
 $('#btnSave').addEventListener('click', () => {
   const before = JSON.stringify([S.cloudEars, S.whisper, S.brain, S.localModel, S.voice, S.geminiKey, S.apiKey]);
-  S.listen = $('#sListen').value; S.whisper = $('#sWhisper').value; S.cloudEars = $('#sCloudEars').value !== 'off'; S.brain = $('#sBrain').value; S.localModel = $('#sLocal').value; store.set('pickedLocal', S.brain === 'local');
+  S.listen = $('#sListen').value; S.whisper = $('#sWhisper').value; S.cloudEars = $('#sCloudEars').value !== 'off'; S.mixVoice = $('#sMixVoice').value; S.brain = $('#sBrain').value; S.localModel = $('#sLocal').value; store.set('pickedLocal', S.brain === 'local');
   S.sens = +$('#sSens').value; S.claudeModel = $('#sClaudeModel').value;
   S.speechLang = $('#sSpeechLang').value;
   if (S.speechLang !== 'auto') setConvLang(S.speechLang);
