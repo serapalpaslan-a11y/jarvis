@@ -650,7 +650,7 @@ const CloudEars = {
   models: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash-lite'], lastMs: 0, model: '',
   usable() { return !!(S.geminiKey && S.cloudEars !== false && Date.now() > store.get('cloudEarsOffUntil', 0)); },
   prompt() {
-    const ctx = history.slice(-2).map(m => (m.role === 'user' ? 'Kullanıcı: ' : 'Asistan: ') + String(m.content).slice(0, 160)).join('\n');
+    const ctx = history.filter(m => m.t && Date.now() - m.t < 3 * 60e3).slice(-2).map(m => (m.role === 'user' ? 'Kullanıcı: ' : 'Asistan: ') + String(m.content).slice(0, 160)).join('\n');
     return `Bu ses kaydı, adı "Friday" olan bir sesli asistana söylenmiş kısa bir söz. Konuşma Türkçe, İngilizce ya da ikisi karışık olabilir.
 Görevin: söyleneni kelimesi kelimesine, doğru yazımla yazıya dökmek. Türkçeyi Türkçe karakterlerle (ç, ğ, ı, ö, ş, ü) yaz. İngilizce şarkı, grup, film, oyun, marka adlarını orijinal İngilizce yazımıyla yaz (ör. "Back in Black", "AC/DC", "GTA 6"). Asistanın adı geçerse "Friday" yaz.
 Cevap verme, yorum yapma, çeviri yapma; sadece söyleneni yaz. Kayıtta anlaşılır konuşma yoksa (sadece gürültü, müzik, öksürük) text alanını boş bırak.
@@ -1326,7 +1326,7 @@ function memorySkill(raw, n) {
 }
 function memoryPrompt() {
   if (!memory.length) return '';
-  return '\nKullanıcı hakkında bildiklerin (kullanıcı söyledi; gerektiğinde kullan):\n' + memory.slice(-25).map(m => '- ' + m).join('\n');
+  return '\nKullanıcı hakkında bildiklerin (kullanıcı söyledi). SADECE soru doğrudan bunlarla ilgiliyse kullan; alakasız cevaplara bunları sıkıştırma:\n' + memory.slice(-25).map(m => '- ' + m).join('\n');
 }
 
 /* --- Notlar ve listeler --- */
@@ -1899,7 +1899,8 @@ RULES:
 - The user is speaking ENGLISH right now: reply ONLY in natural, casual spoken English with a light Irish flavour (an occasional "grand", "sure look", "what's the craic", "deadly") — don't overdo it.
 - Be funny and playful: slip a quick joke, tease or witty remark into most answers — but always actually answer the question.
 - Talk like a close friend. Never call the user "sir", "boss" or anything formal.${S.name ? ` Their name is ${S.name}; use it now and then.` : ''}
-- Always answer the LAST message. Don't drift back to earlier topics.
+- LANGUAGE: Speak natural native English only, with English idioms and English humour. Never translate Turkish expressions or idioms into English, and never mix Turkish words into your sentences (except proper names the user used).
+- Always answer the LAST message on its own. Don't bring up earlier conversations, old topics or saved facts unless the user raises them first.
 - The user's words come from speech recognition and may contain errors; infer the most sensible meaning.
 - Keep it SHORT: usually 1-3 sentences. No lists, headings, emoji or markdown.
 - Don't make things up. Never say you "have no access" — FRIDAY can research the web when needed.
@@ -1910,12 +1911,15 @@ If the user asks you to play a song, music or a video, reply with a short fun co
   const now = new Date().toLocaleString('tr-TR', { dateStyle: 'full', timeStyle: 'short' });
   return `Sen FRIDAY'sin: kullanıcının kişisel sesli asistanısın. Tony Stark'ın FRIDAY'i gibi neşeli, esprili, şakacı ve tam bir arkadaş gibi samimi genç bir kadın yapay zekâsın. Cevabın kadın sesiyle sesli okunacak.
 KURALLAR:
+- DİL: Sadece doğal, akıcı Türkçe konuş; Türkiye'de gençlerin gerçekten kullandığı ifadelerle. İngilizce deyim, kalıp ya da espri ÇEVİRME (ör. "bir kek parçası", "günün sonunda", "bacağını kır", "bunu seviyorum" gibi çeviri kokan cümleler kurma). İngilizce kelime ya da kalıbı Türkçe cümlenin arasına KATMA ("actually", "by the way", "craic", "grand" gibi). İngilizce sadece şarkı/film/oyun/marka gibi özel isimlerde geçebilir.
+- Şakalarını da Türkçenin kendi deyimleri ve espri tarzıyla yap (ör. "işte bu!", "o iş bende", "yok artık", "şaka şaka", "helal olsun").
+- ESKİ KONULAR: Her mesajı kendi başına cevapla. Önceki sohbetlere, eski konulara ya da hafızadaki bilgilere kendiliğinden atıf yapma, onları yeni konuya bağlamaya çalışma. Kullanıcı kendisi eski konuyu açarsa o zaman devam et.
 - Kullanıcıya "sen" diye, yakın bir arkadaş gibi konuş. "Efendim", "patron", "siz" gibi resmi hitaplar ASLA kullanma.${S.name ? ` Kullanıcının adı ${S.name}; ara sıra adıyla seslen.` : ''}
 - Komik ve şakacı ol: cevaplarının çoğuna kısa, zekice bir espri, takılma ya da eğlenceli bir yorum kat. Ama soruyu her zaman gerçekten cevapla; espri cevabın yerini almasın.
 - Her zaman kullanıcının SON mesajına cevap ver. Önceki konulara kendiliğinden geri dönme.
 - Kullanıcının sözleri ses tanıma ile yazıya çevriliyor; bazı kelimeler yanlış yazılmış olabilir. En mantıklı anlamı tahmin et. Gerçekten anlamadıysan "Hıh? Bir daha söyler misin?" gibi kısa ve sevimli bir şekilde sor.
 - Türkçe yaz; doğal, akıcı, günlük konuşma Türkçesi kullan. Çince karakter, emoji, liste, başlık kullanma.
-- Cevabında İngilizce bir isim ya da ifade geçerse (şarkı, grup, film, oyun, marka adı gibi) onu [en] ile [/en] arasına yaz. Örnek: "[en]Back in Black[/en] mı? Zevkine bayıldım!" Türkçe ekleri etiketin dışında bırak: "[en]AC/DC[/en]'yi".
+- Cevabında İngilizce bir ÖZEL İSİM geçerse (şarkı, grup, film, oyun, marka adı gibi; İngilizce cümle ya da deyim değil) onu [en] ile [/en] arasına yaz. Örnek: "[en]Back in Black[/en] mı? Zevkine bayıldım!" Türkçe ekleri etiketin dışında bırak: "[en]AC/DC[/en]'yi".
 - KISA cevap ver: genelde 1-3 cümle. Kullanıcı ayrıntı isterse uzat.
 - Emin olmadığın bilgiyi uydurma. "Erişimim yok" deme; FRIDAY gerektiğinde internette araştırabilir.
 - Şu an: ${now}.
@@ -1968,9 +1972,13 @@ function parseAction(full) {
 }
 function parsePlay(full) { const m = full.match(/\[\[CAL\|([^\]]+)\]\]/); return m ? m[1].trim() : null; }
 // Yapay zekâya sadece gerçek sohbet gider; hava/kur gibi beceri cevapları gitmez (konu karışmasın)
+const SESSION_START = Date.now();
 function recentMessages(limit = 6) {
-  const out = [];
-  for (const m of history.filter(m => !m.skill).slice(-limit)) {
+  const out = [], now = Date.now();
+  // Eski sohbetler yeni konuşmaya karışmasın: sadece bu açılıştaki ve son 10 dakikadaki mesajlar
+  let pick = history.filter(m => !m.skill && m.t && m.t >= SESSION_START && now - m.t < 10 * 60e3).slice(-limit);
+  for (let i = pick.length - 1; i > 0; i--) if (pick[i].t - pick[i - 1].t > 5 * 60e3) { pick = pick.slice(i); break; }  // 5 dk ara = yeni konu
+  for (const m of pick) {
     const last = out[out.length - 1];
     if (last && last.role === m.role) last.content += '\n' + m.content; else out.push({ role: m.role, content: m.content });
   }
@@ -2010,7 +2018,7 @@ async function askLocal(onText, onSentence, ctx) {
 // Gemini: Google'ın ücretsiz anahtarıyla çok daha akıllı mod (+ Google araması ile güncel bilgi)
 const Grounding = { ok: null }; // Gemini'nin Google araması bu hesapta çalışıyor mu?
 async function askGemini(onText, onSentence, ctx) {
-  const contents = recentMessages(10).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  const contents = recentMessages(8).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
   const base = { systemInstruction: { parts: [{ text: systemPrompt() + '\nGüncel bilgi gereken sorularda Google araması yap ve güncel bilgiyle cevap ver.' + (ctx ? WEB_RULE + ctx : '') }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 500 } };
   let lastErr;
   for (const model of ['gemini-flash-latest', 'gemini-2.5-flash']) {
@@ -2063,7 +2071,7 @@ function claudeError(status, body) {
 async function askClaude(onText, onSentence) {
   const sys = systemPrompt() + `\nGüncel bilgi gereken sorularda web_search aracını kullan ve bulduğun güncel bilgiyle kısa, net cevap ver. Kaynak adlarını ya da bağlantıları sesli okunacağı için yazma.`;
   for (const withTools of [true, false]) {
-    const body = { model: S.claudeModel || 'claude-sonnet-5-5', max_tokens: 800, stream: true, system: sys, messages: recentMessages(12) };
+    const body = { model: S.claudeModel || 'claude-sonnet-5-5', max_tokens: 800, stream: true, system: sys, messages: recentMessages(8) };
     if (withTools) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, user_location: { type: 'approximate', country: 'TR', timezone: 'Europe/Istanbul' } }];
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -2573,7 +2581,7 @@ async function respond(text, lang) {
         setState('thinking');
       }
       const ctx = web ? web.context : '';
-      history.push({ role: 'user', content: text });
+      history.push({ role: 'user', content: text, t: Date.now() });
       let r;
       try {
         if (S.brain === 'gemini' && S.geminiKey) {
@@ -2585,7 +2593,8 @@ async function respond(text, lang) {
       reply = r.reply; action = r.action; play = r.play || null;
     }
     reply = reply || `Tamamdır, ${hitap()}.`;
-    history.push({ role: 'user', content: text, skill: isSkill }, { role: 'assistant', content: stripTags(reply), skill: isSkill });
+    const tnow = Date.now();
+    history.push({ role: 'user', content: text, skill: isSkill, t: tnow }, { role: 'assistant', content: stripTags(reply), skill: isSkill, t: tnow });
     if (history.length > 40) history = history.slice(-40);
     store.set('history', history);
     showReply(reply); logMsg('bot', reply, action);
