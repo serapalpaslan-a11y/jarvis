@@ -2472,7 +2472,10 @@ const Speaker = {
         // Gemini İngilizce isimleri kendisi doğru okur → orijinal isim; diğer seslerde tek ses + Türkçe okunuş
         const pre = (Voice.mode === 'gemini' || lang === 'en') ? forShow(text)
           : S.mixVoice !== 'switch' ? forSay(text) : String(text).replace(/\[en\]([^\[\]|]*)\|[^\[\]]*\[\/en\]/g, '[en]$1[/en]');
-        const clean = cleanSpeech(pre); if (!clean) return;
+        // Adını harf harf heceleme: "FRIDAY" / "F.R.I.D.A.Y." → okunuşu
+        const named = pre.replace(/\bF\.?R\.?I\.?D\.?A\.?Y\.?(?=[\s'’,.!?:;]|$)/gi, (Voice.mode === 'gemini' || lang === 'en') ? 'Friday' : 'Fraydey')
+          .replace(/\bJ\.?A\.?R\.?V\.?I\.?S\.?(?=[\s'’,.!?:;]|$)/gi, (Voice.mode === 'gemini' || lang === 'en') ? 'Jarvis' : 'Carvis');
+        const clean = cleanSpeech(named); if (!clean) return;
         if (Voice.mode === 'gemini' && !GeminiTTS.off) {
           // Gemini iki dili de doğal telaffuz eder. İlk cümle anında akarak çalar; gerisi tek parça (kota idareli)
           const t = stripTags(clean);
