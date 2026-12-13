@@ -2178,7 +2178,8 @@ const Voice = {
       catch (e) { console.warn('Gemini TTS', e); diag('voice', 'wait', 'Gemini sesi açılamadı, diğer sesler deneniyor…'); }
     }
     if ((S.voice === 'auto' || S.voice === 'natural') && naturalMale()) { this.mode = 'natural'; return 'Doğal ses · ' + naturalMale().name.replace(/Microsoft |\s*-.*$/g, ''); }
-    if (!IS_PHONE) try { const ms = await Piper.load(onPct); this.mode = 'piper'; return `Doğal erkek sesi (bilgisayarda) · ${ms} ms`; }
+    // Doğal erkek sesi (Piper): bilgisayarda ve Android'de; iPhone'da bellek yetmediği için kapalı
+    if (!IS_IOS) try { const ms = await Piper.load(onPct); this.mode = 'piper'; return `Doğal erkek sesi${IS_PHONE ? '' : ' (bilgisayarda)'} · ${ms} ms`; }
     catch (e) { console.warn(e); }
     this.mode = 'system';
     return anyTurkish() ? 'Bilgisayarın sesi · ' + anyTurkish().name : 'Bilgisayarın sesi';
