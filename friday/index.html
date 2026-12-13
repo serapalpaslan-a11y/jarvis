@@ -303,10 +303,11 @@ html.phone label.desk-only,html.phone small.desk-only,html.phone div.desk-only{d
     <label>Friday'in sesi
       <select id="sVoice">
         <option value="auto">Otomatik — en gerçekçi olanı seç (önerilen)</option>
-        <option value="gemini:Laomedeia">Ultra gerçekçi · Laomedeia — neşeli (Gemini anahtarı gerekir)</option>
+        <option value="gemini:Aoede">Ultra gerçekçi · Aoede — en doğal (Gemini anahtarı gerekir)</option>
+        <option value="gemini:Despina">Ultra gerçekçi · Despina — yumuşak (Gemini anahtarı gerekir)</option>
+        <option value="gemini:Sulafat">Ultra gerçekçi · Sulafat — sıcak (Gemini anahtarı gerekir)</option>
         <option value="gemini:Leda">Ultra gerçekçi · Leda — genç (Gemini anahtarı gerekir)</option>
-        <option value="gemini:Aoede">Ultra gerçekçi · Aoede — sıcak (Gemini anahtarı gerekir)</option>
-        <option value="gemini:Kore">Ultra gerçekçi · Kore — net (Gemini anahtarı gerekir)</option>
+        <option value="gemini:Laomedeia">Ultra gerçekçi · Laomedeia — neşeli (Gemini anahtarı gerekir)</option>
         <option value="natural">Doğal kadın sesi · Emel (Microsoft Edge'de açınca)</option>
         <option value="system">Cihazın kendi kadın sesi (en hızlı)</option>
       </select></label>
@@ -363,6 +364,18 @@ const DEF = { speechLang: 'auto', musicWhere: IS_PHONE ? 'inapp' : 'window', bra
   listen: 'any', whisper: 'small', sens: 7, name: '', city: '' };
 const S = Object.assign({}, DEF, store.get('settings', {}));
 if (!store.get('v3', false)) { S.whisper = 'small'; S.localModel = 'auto'; store.set('v3', true); store.set('settings', S); }
+// JARVIS'e girilmiş anahtarları FRIDAY de kullansın (aynı cihaz/tarayıcı ise)
+try {
+  const J = JSON.parse(localStorage.getItem('jarvis2.settings') || 'null');
+  if (J) {
+    if (!S.geminiKey && J.geminiKey) S.geminiKey = J.geminiKey;
+    if (!S.apiKey && J.apiKey) S.apiKey = J.apiKey;
+    if (!store.get('fromJarvis', false) && (J.brain === 'gemini' || J.brain === 'claude')) { S.brain = J.brain; S.claudeModel = J.claudeModel || S.claudeModel; }
+    store.set('fromJarvis', true); store.set('settings', S);
+    if (!S.name && J.name) S.name = J.name;
+    if (!S.city && J.city) S.city = J.city;
+  }
+} catch {}
 const saveSettings = () => store.set('settings', S);
 let history = store.get('history', []); // [{role:'user'|'assistant', content:string}]
 
@@ -2031,14 +2044,14 @@ function pcmToWav(pcm, rate) {
 // Ses talimatı: doğal, sıcak, insan gibi — ve İngilizce isimleri İngilizce telaffuz et
 function ttsPrompt(text, lang) {
   return (lang === 'en'
-    ? 'Read this aloud as a young woman from Dublin with a warm, cheeky Irish accent: playful, quick and full of good humour, like chatting with a close mate. Natural and human, never robotic: '
-    : 'Bunu genç, neşeli, enerjik ve esprili bir kadın sesiyle Türkçe oku; yakın bir arkadaşınla sohbet eder gibi, gülümseyerek ve doğal bir ritimle konuş; robot ya da spiker gibi değil. İngilizce isimleri ve şarkı adlarını doğru İngilizce telaffuzla söyle: ') + text;
+    ? 'Say this like a real young Irish woman talking casually to a friend: relaxed natural pace, light and subtle Irish accent, a hint of a smile. Do not exaggerate or perform, it should sound like a real person, not an AI: '
+    : 'Bunu gerçek bir genç kadın gibi, arkadaşıyla rahatça sohbet ediyormuş gibi söyle: doğal hız, sıcak ve hafif gülümseyen bir ton, gerçek insan gibi nefes ve vurgular. Abartma, oyunculuk yapma, robot ya da spiker gibi olmasın. İngilizce isimleri doğru İngilizce telaffuzla söyle: ') + text;
 }
 const GeminiTTS = {
   model: null, off: false, noStream: false,
   // En yeni / en doğal model önce; açılamazsa sıradakine geçer
   MODELS: ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', 'gemini-2.5-flash-tts', 'gemini-2.5-flash-lite-preview-tts'],
-  voice() { return S.voice.startsWith('gemini:') ? S.voice.slice(7) : 'Laomedeia'; },
+  voice() { return S.voice.startsWith('gemini:') ? S.voice.slice(7) : 'Aoede'; },
   body(text, lang) {
     return JSON.stringify({
       contents: [{ parts: [{ text: ttsPrompt(text, lang) }] }],
@@ -2128,6 +2141,7 @@ function makePcmPlayer() {
 }
 // Bir metni hemen indirmeye başla (ön yükleme); sırası gelince akarak çal
 function geminiItem(text, lang) {
+  text = noEmoji(text);
   const it = { chunks: [], done: false, err: null, wake: null };
   const poke = () => { if (it.wake) { const w = it.wake; it.wake = null; w(); } };
   GeminiTTS.stream(text, lang, (f, rate) => { it.chunks.push([f, rate]); poke(); })
@@ -2193,7 +2207,8 @@ const Voice = {
     diag('voice', 'warn', reason + ' — ' + ({ natural: 'Edge doğal kadın sesine', piper: 'Piper sesine', system: 'sistem sesine' }[this.mode]) + ' geçildi');
   }
 };
-const cleanSpeech = (t) => tidy(t || '').replace(/\[\[[^\]]*\]\]/g, ' ').replace(/[*_#>`~|“”"]/g, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+const noEmoji = (t) => String(t || '').replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D\u20E3]/gu, '');
+const cleanSpeech = (t) => tidy(noEmoji(t)).replace(/\[\[[^\]]*\]\]/g, ' ').replace(/[*_#>`~|“”"]/g, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
 function sentences(t, max = 120) {
   const parts = t.match(/[^.!?…]+[.!?…]*/g) || [t], out = []; let cur = '';
   for (const p of parts) { if ((cur + p).length > max && cur.trim()) { out.push(cur.trim()); cur = p; } else cur += p; }
@@ -2204,9 +2219,10 @@ function systemSay(text, lang = 'tr') {
   return new Promise((res) => {
     if (!('speechSynthesis' in window)) return res();
     const v = lang === 'en' ? englishVoice() : anyTurkish();
+    text = noEmoji(text); if (!text.trim()) return res();
     const u = new SpeechSynthesisUtterance(text);
     const natural = v && /natural|online/i.test(v.name);
-    u.lang = lang === 'en' ? ((v && v.lang) || 'en-GB') : 'tr-TR'; if (v) u.voice = v; u.rate = natural ? 1.07 : 1.06; u.pitch = natural ? 1.0 : 1.05;
+    u.lang = lang === 'en' ? ((v && v.lang) || 'en-GB') : 'tr-TR'; if (v) u.voice = v; u.rate = natural ? 1.05 : 1.0; u.pitch = 1.0;
     let done = false; const fin = () => { if (!done) { done = true; clearTimeout(g); res(); } };
     const g = setTimeout(fin, 4000 + text.length * 110);
     u.onend = fin; u.onerror = fin;
