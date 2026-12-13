@@ -259,6 +259,11 @@ html.phone label.desk-only,html.phone small.desk-only,html.phone div.desk-only{d
       <button id="btnTeachClear" class="ghost small" type="button">Sıfırla</button>
     </div>
     <small id="wakeList"></small>
+    <label>Ses tanıma (bilgisayarda)
+      <select id="sCloudEars">
+        <option value="on">Gemini — Türkçe + English en iyi anlayan (Gemini anahtarı varsa, önerilen)</option>
+        <option value="off">Sadece cihazda</option>
+      </select></label>
     <label class="desk-only">Ses tanıma doğruluğu
       <select id="sWhisper">
         <option value="small">Doğru — Türkçeyi iyi anlar (önerilen)</option>
@@ -360,9 +365,10 @@ const UA0 = navigator.userAgent;
 // iPhone / telefon: Apple'ın kendi ses tanıması, küçük model, dokunarak başlatma
 const IS_IOS = /iPhone|iPad|iPod/i.test(UA0) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IS_PHONE = IS_IOS || /Android|Mobile/i.test(UA0);
+const IS_ANDROID = /Android/i.test(UA0);
 if (IS_PHONE) document.documentElement.classList.add('phone');
 const DEF = { speechLang: 'auto', musicWhere: IS_PHONE ? 'inapp' : 'window', brain: IS_PHONE ? 'gemini' : 'local', localModel: 'auto', apiKey: '', claudeModel: 'claude-sonnet-5-5', geminiKey: '', voice: 'auto', speak: true,
-  listen: 'any', whisper: 'small', sens: 7, name: '', city: '' };
+  listen: 'any', whisper: 'small', cloudEars: true, sens: 7, name: '', city: '' };
 const S = Object.assign({}, DEF, store.get('settings', {}));
 if (!store.get('v3', false)) { S.whisper = 'small'; S.localModel = 'auto'; store.set('v3', true); store.set('settings', S); }
 // JARVIS'e girilmiş anahtarları FRIDAY de kullansın (aynı cihaz/tarayıcı ise)
@@ -511,7 +517,8 @@ const Mic = {
     };
     try { await this.ctx.resume(); } catch {}
   },
-  running() { return this.ctx && this.ctx.state === 'running'; }
+  running() { return this.ctx && this.ctx.state === 'running'; },
+  release() { try { this.stream && this.stream.getTracks().forEach(t => t.stop()); } catch {} this.onFrame = null; }
 };
 // Whisper 16 kHz ister; tarayıcı farklı hızda veriyorsa dönüştür
 function to16k(buf, rate) {
@@ -538,7 +545,8 @@ const VAD = {
     } else this.seg.push(new Float32Array(d));
     this.len += dur;
     if (rms >= thr) { this.voiced += dur; this.sil = 0; } else this.sil += dur;
-    if (this.sil > 0.75 || this.len > 15) {
+    // Türkçede cümle ortası duraklamalar uzun olabilir: kısa sözlerde 0.8 sn, uzunlarda 1.1 sn sessizlik bekle
+    if (this.sil > (this.voiced > 1.2 ? 1.1 : 0.8) || this.len > 20) {
       const seg = this.seg, voiced = this.voiced;
       this.reset();
       if (voiced >= 0.25) {
@@ -621,14 +629,67 @@ const Whisper = {
     return ((out && out.text) || '').trim();
   }
 };
+
+/* --- Gemini ile yazıya çevirme: Türkçe + İngilizce + karışık konuşmayı en iyi anlayan yol --- */
+function wavBase64(f32) {
+  const n = f32.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(f32[i]));
+  const g = peak > 0 && peak < 0.5 ? 0.9 / peak : 1;                     // kısık sesi yükselt
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f32[i] * g)) * 0x7fff, true);
+  const u8 = new Uint8Array(buf); let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+const CloudEars = {
+  models: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash-lite'], lastMs: 0, model: '',
+  usable() { return !!(S.geminiKey && S.cloudEars !== false && Date.now() > store.get('cloudEarsOffUntil', 0)); },
+  prompt() {
+    const ctx = history.slice(-2).map(m => (m.role === 'user' ? 'Kullanıcı: ' : 'Asistan: ') + String(m.content).slice(0, 160)).join('\n');
+    return `Bu ses kaydı, adı "Friday" olan bir sesli asistana söylenmiş kısa bir söz. Konuşma Türkçe, İngilizce ya da ikisi karışık olabilir.
+Görevin: söyleneni kelimesi kelimesine, doğru yazımla yazıya dökmek. Türkçeyi Türkçe karakterlerle (ç, ğ, ı, ö, ş, ü) yaz. İngilizce şarkı, grup, film, oyun, marka adlarını orijinal İngilizce yazımıyla yaz (ör. "Back in Black", "AC/DC", "GTA 6"). Asistanın adı geçerse "Friday" yaz.
+Cevap verme, yorum yapma, çeviri yapma; sadece söyleneni yaz. Kayıtta anlaşılır konuşma yoksa (sadece gürültü, müzik, öksürük) text alanını boş bırak.
+lang: konuşmanın ağırlıklı dili ("tr" ya da "en"); konuşma yoksa "none".` + (ctx ? `\nÖnceki konuşma (sadece bağlam için, yazıya dökme):\n${ctx}` : '');
+  },
+  async transcribe(audio) {
+    const t0 = performance.now(); const data = wavBase64(audio); let lastErr;
+    for (const m of this.models) {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 8000);
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(S.geminiKey)}`, {
+          method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: this.prompt() }, { inline_data: { mime_type: 'audio/wav', data } }] }],
+            generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: 'application/json',
+              responseSchema: { type: 'OBJECT', properties: { text: { type: 'STRING' }, lang: { type: 'STRING', enum: ['tr', 'en', 'none'] } }, required: ['text', 'lang'] } }
+          })
+        });
+        clearTimeout(to);
+        if (!res.ok) { const b = await res.text(); lastErr = new Error(res.status + ' ' + b.slice(0, 120)); if (res.status === 400 || res.status === 404) continue; if (res.status === 429) continue; break; }
+        const j = await res.json();
+        const raw = (((j.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
+        let o; try { o = JSON.parse(raw); } catch { o = { text: raw.replace(/^[{"\s]+|[}"\s]+$/g, ''), lang: '' }; }
+        this.lastMs = Math.round(performance.now() - t0); this.model = m;
+        const text = (o.text || '').trim();
+        return { text, lang: o.lang === 'en' ? 'en' : o.lang === 'none' || !text ? 'none' : (o.lang === 'tr' ? 'tr' : detectLang(text)) };
+      } catch (e) { clearTimeout(to); lastErr = e; if (e.name === 'AbortError') break; }
+    }
+    if (lastErr && /429|quota|RESOURCE_EXHAUSTED/i.test(lastErr.message)) store.set('cloudEarsOffUntil', Date.now() + 3 * 3600e3); // kota: 3 saat ara ver
+    throw lastErr || new Error('Gemini yazıya çeviremedi');
+  }
+};
 const Native = {
   rec: null, on: false, running: false, failed: '',
   start() { this.on = true; this.go(); },
   stop() { this.on = false; try { this.rec && this.rec.abort(); } catch {} },
   go() {
     if (!this.on || this.running) return;
+    const want = (S.speechLang === 'en' || (S.speechLang !== 'tr' && convLang === 'en')) ? 'en-GB' : 'tr-TR';
+    if (this.rec && this.rec.lang !== want) this.rec = null;   // konuşma dili değişti: tanımayı o dilde yeniden kur
     if (!this.rec) {
-      const r = new SR(); r.lang = (S.speechLang === 'en' || (S.speechLang !== 'tr' && convLang === 'en')) ? 'en-GB' : 'tr-TR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
+      const r = new SR(); r.lang = want; r.continuous = true; r.interimResults = true; r.maxAlternatives = 5;
       r.onstart = () => { this.running = true; };
       r.onend = () => { this.running = false; if (this.on) setTimeout(() => this.go(), 200); };
       r.onerror = (e) => {
@@ -644,7 +705,7 @@ const Native = {
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           const res = ev.results[i];
           if (res.isFinal) {
-            let best = res[0].transcript; // "Friday" içeren alternatifi tercih et
+            let best = res[0].transcript; // "Friday" içeren ya da tanıdık komut kelimesi geçen alternatifi tercih et
             for (let a = 0; a < res.length; a++) if (findFriday(res[a].transcript).found) { best = res[a].transcript; break; }
             fin += best;
           } else interim += res[0].transcript;
@@ -699,6 +760,24 @@ async function onSpeechEnd(audio) {
   earsOff();
   setState('thinking', 'Anlıyorum…');
   let text = '', lang = 'tr';
+  if (CloudEars.usable()) {
+    try {
+      const r = await CloudEars.transcribe(audio);
+      diag('ears', 'ok', `Gemini ses tanıma · ${CloudEars.lastMs} ms · ${r.lang === 'en' ? 'English' : r.lang === 'tr' ? 'Türkçe' : '—'}`);
+      const t = cleanAsr(r.text);
+      if (!t || r.lang === 'none') { showHeard(''); backToListening(); return; }
+      let l = r.lang; if (S.speechLang === 'tr' || S.speechLang === 'en') l = S.speechLang;
+      setTimeout(() => onUtterance(t, l), 0); return;
+    } catch (e) { console.warn('Gemini ses tanıma', e); diag('ears', 'warn', 'Gemini ses tanıma kullanılamadı (' + String(e.message).slice(0, 50) + '), cihazdaki tanımaya geçildi'); }
+  }
+  if (!Whisper.asr && !Whisper.loading && SR && !IS_OPERA) {   // Chrome/Edge: tarayıcının kendi tanımasına geç
+    if (IS_PHONE) Mic.release();   // telefonda mikrofonu tarayıcının kendi tanımasına bırak
+    earsKind = 'native'; showReply(convLang === 'en' ? 'Sorry, say that again?' : 'Pardon, bir daha söyler misin?'); backToListening(); return;
+  }
+  if (!Whisper.asr) {
+    if (!Whisper.loading) { Whisper.loading = Whisper.load(p => diag('ears', 'wait', `Yedek tanıma indiriliyor %${p}`)).catch(e => { Whisper.loading = null; throw e; }); }
+    try { await Whisper.loading; } catch { showReply('Şu an seni yazıya çeviremedim, biraz sonra tekrar dene.'); backToListening(); return; }
+  }
   try {
     const mode = S.speechLang || 'auto';
     if (mode === 'en') { text = cleanAsr(await Whisper.transcribe(audio, 'en')); lang = 'en'; }
@@ -2033,7 +2112,7 @@ function voicesReady(ms = 1500) {
 }
 // Microsoft Edge'deki "Online (Natural)" Türkçe erkek sesi (Ahmet) — insana çok yakın, ücretsiz
 const naturalMale = () => voices.find(v => /^tr/i.test(v.lang) && /natural|online|neural/i.test(v.name) && /emel|female|kadın/i.test(v.name)); // FRIDAY: kadın sesi (Edge'de Emel)
-const anyTurkish = () => { const tr = voices.filter(v => /^tr/i.test(v.lang)); return naturalMale() || tr.find(v => /premium|enhanced|gelişmiş|yüksek kalite/i.test(v.name) && !/ahmet|cem|tolga|male/i.test(v.name)) || tr.find(v => /yelda|emel|seda|filiz|female|kadın/i.test(v.name)) || tr.find(v => !/ahmet|cem|tolga|male/i.test(v.name)) || tr[0]; };
+const anyTurkish = () => { const tr = voices.filter(v => /^tr/i.test(v.lang)); return naturalMale() || tr.find(v => /premium|enhanced|gelişmiş|yüksek kalite/i.test(v.name) && !/ahmet|cem|tolga|male/i.test(v.name)) || tr.find(v => /^Google/i.test(v.name)) || tr.find(v => /yelda|emel|seda|filiz|female|kadın/i.test(v.name)) || tr.find(v => !/ahmet|cem|tolga|male/i.test(v.name)) || tr[0]; };
 
 /* --- Gemini sesi: en gerçekçi (Gemini anahtarı gerekir) --- */
 function b64ToBytes(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -2512,7 +2591,8 @@ async function boot() {
   // 1) Mikrofon
   diag('mic', 'wait', 'İzin bekleniyor…');
   let micOk = false;
-  if (IS_PHONE && SR) { micOk = true; diag('mic', 'ok', IS_IOS ? 'iPhone mikrofonu (Apple ses tanıma)' : 'Telefon mikrofonu (Google ses tanıma)'); }
+  const cloudPhone = IS_ANDROID && CloudEars.usable();   // Samsung: Gemini anahtarı varsa Gemini ses tanıma
+  if (IS_PHONE && SR && !cloudPhone) { micOk = true; diag('mic', 'ok', IS_IOS ? 'iPhone mikrofonu (Apple ses tanıma)' : 'Telefon mikrofonu (Google ses tanıma)'); }
   else try {
     await Mic.start(); Mic.onFrame = (d, r) => { if (PTT.on) PTT.buf.push(new Float32Array(d)); else VAD.frame(d, r); };
     if (!Mic.running()) {
@@ -2528,6 +2608,11 @@ async function boot() {
   const useNative = !!SR && !IS_OPERA; // Chrome/Safari'nin kendi tanıması daha hızlı; Opera GX'te Whisper
   const ears = (async () => {
     if (!micOk) { diag('ears', 'bad', 'Mikrofon olmadan çalışamaz'); return; }
+    if ((!IS_PHONE || cloudPhone) && CloudEars.usable()) {
+      earsKind = 'whisper'; diag('ears', 'ok', 'Gemini ses tanıma (Türkçe + English)');
+      if (!useNative && !IS_PHONE) { Whisper.loading = Whisper.load(() => {}).catch(e => { Whisper.loading = null; console.warn(e); }); }  // yedek, arkada
+      return;
+    }
     if (useNative) { earsKind = 'native'; diag('ears', 'ok', IS_IOS ? 'Apple ses tanıma (Türkçe / English)' : IS_PHONE ? 'Google ses tanıma (Türkçe / English)' : 'Tarayıcı tanıması'); return; }
     if (IS_PHONE) { diag('ears', 'bad', 'Bu tarayıcıda ses tanıma yok — Safari ile açın'); return; } // telefonda ağır model yükleme
     diag('ears', 'wait', 'Hazırlanıyor…');
@@ -2637,7 +2722,7 @@ function fillSettings() {
     fillSettings.done = true;
     $('#sLocal').innerHTML = '<option value="auto">Kapalı — iPhone için önerilen</option><option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — deneysel, çökebilir</option>';
   }
-  $('#sListen').value = S.listen; $('#sWhisper').value = S.whisper; $('#sBrain').value = S.brain; $('#sLocal').value = S.localModel;
+  $('#sListen').value = S.listen; $('#sWhisper').value = S.whisper; $('#sCloudEars').value = S.cloudEars === false ? 'off' : 'on'; $('#sBrain').value = S.brain; $('#sLocal').value = S.localModel;
   $('#sKey').value = S.apiKey; $('#sGemini').value = S.geminiKey; $('#sClaudeModel').value = S.claudeModel; $('#sMusic').value = S.musicWhere; $('#sSpeechLang').value = S.speechLang;
   $('#sSens').value = S.sens; $('#sensVal').textContent = S.sens + '/10'; $('#sVoice').value = S.voice; $('#sSpeak').checked = S.speak; $('#sName').value = S.name; $('#sCity').value = S.city;
   brainRows();
@@ -2651,8 +2736,8 @@ function brainRows() {
 $('#sBrain').addEventListener('change', brainRows);
 $('#sSens').addEventListener('input', () => { $('#sensVal').textContent = $('#sSens').value + '/10'; S.sens = +$('#sSens').value; });
 $('#btnSave').addEventListener('click', () => {
-  const before = JSON.stringify([S.whisper, S.brain, S.localModel, S.voice, S.geminiKey, S.apiKey]);
-  S.listen = $('#sListen').value; S.whisper = $('#sWhisper').value; S.brain = $('#sBrain').value; S.localModel = $('#sLocal').value; store.set('pickedLocal', S.brain === 'local');
+  const before = JSON.stringify([S.cloudEars, S.whisper, S.brain, S.localModel, S.voice, S.geminiKey, S.apiKey]);
+  S.listen = $('#sListen').value; S.whisper = $('#sWhisper').value; S.cloudEars = $('#sCloudEars').value !== 'off'; S.brain = $('#sBrain').value; S.localModel = $('#sLocal').value; store.set('pickedLocal', S.brain === 'local');
   S.sens = +$('#sSens').value; S.claudeModel = $('#sClaudeModel').value;
   S.speechLang = $('#sSpeechLang').value;
   if (S.speechLang !== 'auto') setConvLang(S.speechLang);
@@ -2661,7 +2746,7 @@ $('#btnSave').addEventListener('click', () => {
   if (S.city !== $('#sCity').value.trim()) { S.city = $('#sCity').value.trim(); store.set('loc', null); }
   saveSettings();
   $('#setPanel').classList.remove('open');
-  if (before !== JSON.stringify([S.whisper, S.brain, S.localModel, S.voice, S.geminiKey, S.apiKey])) {
+  if (before !== JSON.stringify([S.cloudEars, S.whisper, S.brain, S.localModel, S.voice, S.geminiKey, S.apiKey])) {
     if (confirm('Bu değişiklik için FRIDAY yeniden başlatılmalı. Şimdi yeniden başlatılsın mı?')) location.reload();
   } else if (state === 'listening') setState('listening');
 });
