@@ -360,7 +360,7 @@ const UA0 = navigator.userAgent;
 const IS_IOS = /iPhone|iPad|iPod/i.test(UA0) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IS_PHONE = IS_IOS || /Android|Mobile/i.test(UA0);
 if (IS_PHONE) document.documentElement.classList.add('phone');
-const DEF = { speechLang: 'auto', musicWhere: IS_PHONE ? 'inapp' : 'window', brain: 'local', localModel: 'auto', apiKey: '', claudeModel: 'claude-sonnet-5-5', geminiKey: '', voice: 'auto', speak: true,
+const DEF = { speechLang: 'auto', musicWhere: IS_PHONE ? 'inapp' : 'window', brain: IS_PHONE ? 'gemini' : 'local', localModel: 'auto', apiKey: '', claudeModel: 'claude-sonnet-5-5', geminiKey: '', voice: 'auto', speak: true,
   listen: 'any', whisper: 'small', sens: 7, name: '', city: '' };
 const S = Object.assign({}, DEF, store.get('settings', {}));
 if (!store.get('v3', false)) { S.whisper = 'small'; S.localModel = 'auto'; store.set('v3', true); store.set('settings', S); }
@@ -2178,7 +2178,7 @@ const Voice = {
       catch (e) { console.warn('Gemini TTS', e); diag('voice', 'wait', 'Gemini sesi açılamadı, diğer sesler deneniyor…'); }
     }
     if ((S.voice === 'auto' || S.voice === 'natural') && naturalMale()) { this.mode = 'natural'; return 'Doğal ses · ' + naturalMale().name.replace(/Microsoft |\s*-.*$/g, ''); }
-    try { const ms = await Piper.load(onPct); this.mode = 'piper'; return `Doğal erkek sesi (bilgisayarda) · ${ms} ms`; }
+    if (!IS_PHONE) try { const ms = await Piper.load(onPct); this.mode = 'piper'; return `Doğal erkek sesi (bilgisayarda) · ${ms} ms`; }
     catch (e) { console.warn(e); }
     this.mode = 'system';
     return anyTurkish() ? 'Bilgisayarın sesi · ' + anyTurkish().name : 'Bilgisayarın sesi';
@@ -2396,7 +2396,7 @@ async function respond(text, lang) {
     } else if (action) openLink(action);
   } catch (e) {
     console.error(e);
-    const msg = /hazır değil/.test(e.message) ? `Yapay zekâ henüz hazır değil, ${hitap()}. Ayarlardaki sistem durumuna bakabilirsiniz.` : `Bir sorun çıktı, ${hitap()}: ${e.message}`;
+    const msg = /hazır değil/.test(e.message) ? (IS_PHONE ? L(`Bu soruyu cevaplamam için bir yapay zekâ anahtarı gerekiyor, ${hitap()}. Sağ üstteki ayarlardan Gemini anahtarınızı girin; hava durumu, saat, müzik ve hatırlatıcılar ise şimdiden çalışıyor.`, `I need an AI key to answer that, ${sirOr()}. Please add your Gemini key in settings; weather, time, music and reminders already work.`) : `Yapay zekâ henüz hazır değil, ${hitap()}. Ayarlardaki sistem durumuna bakabilirsiniz.`) : `Bir sorun çıktı, ${hitap()}: ${e.message}`;
     showReply(msg); logMsg('sys', msg); setState('error');
     await sayNow(msg);
   }
@@ -2446,6 +2446,7 @@ async function boot() {
   const ears = (async () => {
     if (!micOk) { diag('ears', 'bad', 'Mikrofon olmadan çalışamaz'); return; }
     if (useNative) { earsKind = 'native'; diag('ears', 'ok', IS_IOS ? 'Apple ses tanıma (Türkçe / English)' : 'Tarayıcı tanıması'); return; }
+    if (IS_PHONE) { diag('ears', 'bad', 'Bu tarayıcıda ses tanıma yok — Safari ile açın'); return; } // telefonda ağır model yükleme
     diag('ears', 'wait', 'Hazırlanıyor…');
     try { const n = await Whisper.load(p => diag('ears', 'wait', `İndiriliyor %${p}`)); earsKind = 'whisper'; diag('ears', 'ok', n); }
     catch (e) {
@@ -2454,6 +2455,10 @@ async function boot() {
     }
   })();
   const brain = (async () => {
+    if (IS_PHONE && S.brain === 'local' && S.localModel === 'auto') {
+      diag('brain', 'warn', 'iPhone’da yerel yapay zekâ kapalı (bellek yetmez). Ayarlar’dan Gemini (ücretsiz) ya da Claude anahtarı girin');
+      return;
+    }
     if (S.brain === 'claude') {
       if (!S.apiKey) { diag('brain', 'bad', 'Claude API anahtarı girilmemiş — Ayarlar'); return; }
       diag('brain', 'wait', 'Claude anahtarı kontrol ediliyor…');
@@ -2543,7 +2548,7 @@ $('#btnClear').addEventListener('click', () => { history = []; store.set('histor
 function fillSettings() {
   if (IS_PHONE && !fillSettings.done) { // telefonda sadece telefona uygun modeller
     fillSettings.done = true;
-    $('#sLocal').innerHTML = '<option value="auto">Otomatik</option><option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B — telefon için en iyisi</option><option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — en hafif</option>';
+    $('#sLocal').innerHTML = '<option value="auto">Kapalı — iPhone için önerilen</option><option value="Qwen3-0.6B-q4f16_1-MLC">Qwen3 0.6B — deneysel, çökebilir</option>';
   }
   $('#sListen').value = S.listen; $('#sWhisper').value = S.whisper; $('#sBrain').value = S.brain; $('#sLocal').value = S.localModel;
   $('#sKey').value = S.apiKey; $('#sGemini').value = S.geminiKey; $('#sClaudeModel').value = S.claudeModel; $('#sMusic').value = S.musicWhere; $('#sSpeechLang').value = S.speechLang;
