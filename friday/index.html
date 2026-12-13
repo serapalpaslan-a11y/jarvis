@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -308,7 +309,8 @@ html.phone label.desk-only,html.phone small.desk-only,html.phone div.desk-only{d
     <label>Friday'in sesi
       <select id="sVoice">
         <option value="auto">Otomatik — en gerçekçi olanı seç (önerilen)</option>
-        <option value="edge">Gerçekçi · Microsoft Emel / İrlandalı Emily (ücretsiz, sınırsız)</option>
+        <option value="google">Gerçekçi · Google kadın sesi, İngilizcede İrlanda aksanı (ücretsiz, her tarayıcıda)</option>
+        <option value="edge">Microsoft Emel / Emily (bazı tarayıcılarda bağlanamayabilir)</option>
         <option value="gemini:Aoede">Ultra gerçekçi · Aoede — en doğal (Gemini anahtarı, günde ~10 cevap)</option>
         <option value="gemini:Despina">Ultra gerçekçi · Despina — yumuşak (Gemini anahtarı, günde ~10 cevap)</option>
         <option value="gemini:Sulafat">Ultra gerçekçi · Sulafat — sıcak (Gemini anahtarı, günde ~10 cevap)</option>
@@ -317,7 +319,7 @@ html.phone label.desk-only,html.phone small.desk-only,html.phone div.desk-only{d
         <option value="natural">Doğal kadın sesi · Emel (Microsoft Edge'de açınca)</option>
         <option value="system">Cihazın kendi kadın sesi (en hızlı)</option>
       </select></label>
-    <small>Otomatik mod ücretsiz ve sınırsız Microsoft Emel sesini kullanır. Gemini sesleri daha gerçekçi ama ücretsiz kotası günde ~10 cevaplık.</small>
+    <small>Otomatik mod: Microsoft Edge'de Emel sesini, diğer tarayıcılarda Google kadın sesini kullanır. Gemini sesleri daha gerçekçi ama ücretsiz kotası günde ~10 cevaplık.</small>
     <label class="row"><input id="sSpeak" type="checkbox"> Cevapları sesli oku</label>
 
     <h3>Hafıza</h3>
@@ -384,6 +386,7 @@ try {
   }
 } catch {}
 if (S.apiKey && ((S.brain === 'gemini' && !S.geminiKey) || (S.brain === 'local' && !store.get('pickedLocal', false)))) S.brain = 'claude';
+if (!store.get('voiceReset2', false)) { S.voice = 'auto'; store.set('voiceReset2', true); store.set('settings', S); } // yeni ses sistemi: bir kez otomatiğe al
 const saveSettings = () => store.set('settings', S);
 let history = store.get('history', []); // [{role:'user'|'assistant', content:string}]
 
@@ -2245,6 +2248,7 @@ async function playGeminiItem(it, tok, fallbackText, lang) {
   }
   if (i === 0 && it.err) {
     pl.stop(); Voice.fallback(it.err.message);
+    if (Voice.mode === 'google') { try { await playPrepared(await GoogleVoice.prepare(stripTags(fallbackText), lang)); return; } catch (e) { Voice.fallback(e.message); } }
     if (Voice.mode === 'edge') { try { await playBlob(await EdgeTTS.synth(stripTags(fallbackText), lang)); return; } catch (e) { Voice.fallback(e.message); } }
     await systemSay(fallbackText, lang); return;
   }
@@ -2315,17 +2319,23 @@ const Voice = {
   async load(onPct) {
     await voicesReady();
     if (S.voice === 'system') { this.mode = 'system'; return 'Bilgisayarın sesi'; }
-    if (S.voice === 'auto' || S.voice === 'edge') {
+    if (S.voice === 'auto' && naturalMale()) { this.mode = 'natural'; return 'Gerçekçi kadın sesi · ' + naturalMale().name.replace(/Microsoft |\s*-.*$/g, '') + ' (Edge)'; }
+    if (S.voice === 'edge') {
       try {
         const t0 = performance.now(); const b = await EdgeTTS.synth('Merhaba.', 'tr');
         if (b.size > 500) { this.mode = 'edge'; this.edgeOk = true; return `Gerçekçi kadın sesi · Microsoft Emel (İngilizcede İrlandalı Emily) · ${Math.round(performance.now() - t0)} ms`; }
       } catch (e) { console.warn('Edge TTS', e); this.whyEdge = e.message; }
     }
+    if (S.voice === 'auto' || S.voice === 'google' || S.voice === 'edge') {
+      try { const t0 = performance.now(); await GoogleVoice.prepare('Merhaba.', 'tr'); this.mode = 'google'; this.edgeOk = false; this.googleOk = true;
+        return `Gerçekçi kadın sesi · Google (İngilizcede İrlanda aksanı) · ${Math.round(performance.now() - t0)} ms`; }
+      catch (e) { console.warn('Google ses', e); this.whyEdge = (this.whyEdge ? this.whyEdge + '; ' : '') + e.message; }
+    }
     if ((S.voice === 'auto' || S.voice.startsWith('gemini:')) && S.geminiKey) {
       try {
         const t0 = performance.now(); let first = 0;
         await GeminiTTS.stream('Merhaba.', 'tr', () => { if (!first) first = performance.now() - t0; });
-        this.mode = 'gemini';
+        this.mode = 'gemini'; GoogleVoice.prepare('Merhaba.', 'tr').then(() => { this.googleOk = true; }).catch(() => {});
         return `Ultra gerçekçi · Gemini ${GeminiTTS.voice()} · ilk ses ${Math.round(first)} ms`;
       }
       catch (e) {
@@ -2341,9 +2351,10 @@ const Voice = {
   },
   fallback(reason) {
     const prev = this.mode;
-    this.mode = (prev === 'gemini' && !EdgeTTS.off) ? 'edge' : ((prev === 'gemini' || prev === 'edge') && naturalMale()) ? 'natural' : (prev !== 'piper' && Piper.gen ? 'piper' : 'system');
     if (prev === 'edge') EdgeTTS.off = true;
-    diag('voice', 'warn', reason + ' — ' + ({ edge: 'Microsoft Emel sesine', natural: 'Edge doğal kadın sesine', piper: 'Piper sesine', system: 'sistem sesine' }[this.mode]) + ' geçildi');
+    if (prev === 'google') this.googleOk = false;
+    this.mode = (prev !== 'google' && this.googleOk) ? 'google' : (prev === 'gemini' && this.edgeOk && !EdgeTTS.off) ? 'edge' : (prev !== 'natural' && naturalMale()) ? 'natural' : 'system';
+    diag('voice', 'warn', reason + ' — ' + ({ google: 'Google kadın sesine', edge: 'Microsoft Emel sesine', natural: 'doğal kadın sesine', system: 'cihazın sesine' }[this.mode]) + ' geçildi');
   }
 };
 const noEmoji = (t) => String(t || '').replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D\u20E3]/gu, '');
@@ -2387,6 +2398,34 @@ function playBlob(blob) {
     a.play().catch(end);
   });
 }
+
+// ── Google'ın doğal kadın sesi (her tarayıcıda, anahtarsız): Türkçe + İngilizcede İrlanda aksanı ──
+const GoogleVoice = {
+  url(text, lang) {
+    const host = lang === 'en' ? 'translate.google.ie' : 'translate.google.com.tr';
+    return `https://${host}/translate_tts?ie=UTF-8&client=tw-ob&tl=${lang === 'en' ? 'en' : 'tr'}&ttsspeed=1&q=${encodeURIComponent(text.slice(0, 195))}`;
+  },
+  // Sesi önceden indir (bir önceki cümle çalarken), hazır olunca { audio } döndür
+  prepare(text, lang) {
+    return new Promise((res, rej) => {
+      const a = new Audio(); a.preload = 'auto';
+      const to = setTimeout(() => rej(new Error('Google sesi gecikti')), 7000);
+      a.oncanplaythrough = () => { clearTimeout(to); res({ audio: a }); };
+      a.onerror = () => { clearTimeout(to); rej(new Error('Google sesi açılamadı')); };
+      a.src = this.url(text, lang); a.load();
+    });
+  }
+};
+function playPrepared(it) {
+  return new Promise((res) => {
+    const a = it.audio; a.playbackRate = 1.12; try { a.preservesPitch = true; } catch {}
+    Speaker.cur = a; speakingAudio = false;
+    let ended = false;
+    const end = () => { if (ended) return; ended = true; Speaker.curEnd = null; res(); };
+    Speaker.curEnd = end; a.onended = end; a.onerror = end;
+    a.play().catch(end);
+  });
+}
 const Speaker = {
   token: 0, cur: null,
   curEnd: null,
@@ -2403,8 +2442,8 @@ const Speaker = {
         if (tok !== this.token) return;
         const b = await audio;
         if (tok !== this.token) return;
-        if (b && !b.err) await playBlob(b);
-        else { if (Voice.mode === 'gemini' || Voice.mode === 'piper' || Voice.mode === 'edge') Voice.fallback((b && b.err && b.err.message) || 'Ses hatası'); await systemSay(stripTags(c), segLang); }
+        if (b && !b.err) await (b.audio ? playPrepared(b) : playBlob(b));
+        else { if (['gemini', 'piper', 'edge', 'google'].includes(Voice.mode)) Voice.fallback((b && b.err && b.err.message) || 'Ses hatası'); await systemSay(stripTags(c), segLang); }
       });
     };
     const sayLater = (t, l) => { play = play.then(() => tok === this.token ? systemSay(t, l) : null); };
@@ -2423,6 +2462,7 @@ const Speaker = {
           for (const seg of splitLang(c, lang)) {
             const t = seg.text.trim(); if (!t) continue;
             if (Voice.mode === 'edge') { queueAudio(t, () => EdgeTTS.synth(t, seg.lang === 'en' ? 'en' : 'tr'), seg.lang); continue; }
+            if (Voice.mode === 'google') { queueAudio(t, () => GoogleVoice.prepare(t, seg.lang === 'en' ? 'en' : 'tr'), seg.lang); continue; }
             if (seg.lang === 'en') { sayLater(t, 'en'); continue; }           // İngilizce parça → İngilizce ses
             if (Voice.mode === 'piper' && Piper.gen) {
               queueAudio(t, async () => {
@@ -2435,6 +2475,7 @@ const Speaker = {
         }
       },
       done: () => {
+        if (held && Voice.mode !== 'gemini') { const h = held; held = ''; for (const c of sentences(h)) queueAudio(c, () => Voice.mode === 'google' ? GoogleVoice.prepare(c, lang) : Promise.reject(new Error('—')), lang); }
         if (held) { const h = held; held = ''; const it = geminiItem(h, lang); play = play.then(() => tok === this.token ? playGeminiItem(it, tok, h, lang) : null); }
         return play;
       }
