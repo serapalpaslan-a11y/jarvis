@@ -2429,7 +2429,7 @@ async function boot() {
   // 1) Mikrofon
   diag('mic', 'wait', 'İzin bekleniyor…');
   let micOk = false;
-  if (IS_PHONE && SR) { micOk = true; diag('mic', 'ok', IS_IOS ? 'iPhone mikrofonu (Apple ses tanıma)' : 'Telefon mikrofonu'); }
+  if (IS_PHONE && SR) { micOk = true; diag('mic', 'ok', IS_IOS ? 'iPhone mikrofonu (Apple ses tanıma)' : 'Telefon mikrofonu (Google ses tanıma)'); }
   else try {
     await Mic.start(); Mic.onFrame = (d, r) => { if (PTT.on) PTT.buf.push(new Float32Array(d)); else VAD.frame(d, r); };
     if (!Mic.running()) {
@@ -2445,7 +2445,7 @@ async function boot() {
   const useNative = !!SR && !IS_OPERA; // Chrome/Safari'nin kendi tanıması daha hızlı; Opera GX'te Whisper
   const ears = (async () => {
     if (!micOk) { diag('ears', 'bad', 'Mikrofon olmadan çalışamaz'); return; }
-    if (useNative) { earsKind = 'native'; diag('ears', 'ok', IS_IOS ? 'Apple ses tanıma (Türkçe / English)' : 'Tarayıcı tanıması'); return; }
+    if (useNative) { earsKind = 'native'; diag('ears', 'ok', IS_IOS ? 'Apple ses tanıma (Türkçe / English)' : IS_PHONE ? 'Google ses tanıma (Türkçe / English)' : 'Tarayıcı tanıması'); return; }
     if (IS_PHONE) { diag('ears', 'bad', 'Bu tarayıcıda ses tanıma yok — Safari ile açın'); return; } // telefonda ağır model yükleme
     diag('ears', 'wait', 'Hazırlanıyor…');
     try { const n = await Whisper.load(p => diag('ears', 'wait', `İndiriliyor %${p}`)); earsKind = 'whisper'; diag('ears', 'ok', n); }
@@ -2593,8 +2593,8 @@ $('#pClick').addEventListener('click', () => Player.clickToPlay());
 $('#btnTeach').addEventListener('click', () => Teach.start());
 $('#btnTeachClear').addEventListener('click', () => { S.wakeVariants = []; saveSettings(); renderWake(); });
 diag('mic', '', '—');
-if (store.get('booted', false) && !IS_IOS) boot(); // daha önce başlatıldıysa tıklamadan başla (iPhone dokunma ister)
-if (IS_IOS) $('#bootHint').textContent = 'Başlatmak için dokunun';
+if (store.get('booted', false) && !IS_PHONE) boot(); // daha önce başlatıldıysa tıklamadan başla (telefonlar dokunma ister)
+if (IS_PHONE) $('#bootHint').textContent = 'Başlatmak için dokunun';
 // Telefonda: ekran açık kalsın, uygulamaya dönünce dinlemeye devam et
 let wakeLock = null;
 async function keepAwake() { try { if (IS_PHONE && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {} }
