@@ -284,7 +284,7 @@ html.phone label.desk-only,html.phone small.desk-only,html.phone div.desk-only{d
         <option value="Qwen3-4B-q4f16_1-MLC">Qwen3 4B — orta</option>
         <option value="Qwen3-1.7B-q4f16_1-MLC">Qwen3 1.7B — en hızlı</option>
       </select></label>
-    <label id="rowGemini" class="hidden">Gemini API anahtarı
+    <label id="rowGemini">Gemini API anahtarı (gerçekçi kadın sesi için, beyin Claude olsa bile)
       <input id="sGemini" type="password" placeholder="AIza…">
       <small>aistudio.google.com → “Get API key” (Google hesabıyla bir kez, ücretsiz)</small></label>
     <div id="rowKey" class="hidden claudebox">
@@ -311,7 +311,7 @@ html.phone label.desk-only,html.phone small.desk-only,html.phone div.desk-only{d
         <option value="natural">Doğal kadın sesi · Emel (Microsoft Edge'de açınca)</option>
         <option value="system">Cihazın kendi kadın sesi (en hızlı)</option>
       </select></label>
-    <small>En gerçekçi ses için: Gemini anahtarı gir, ya da FRIDAY'i Microsoft Edge ile aç.</small>
+    <small>En gerçekçi ses için yukarıya ücretsiz Gemini anahtarı gir. Beyin Claude kalır, Gemini sadece sesi yapar.</small>
     <label class="row"><input id="sSpeak" type="checkbox"> Cevapları sesli oku</label>
 
     <h3>Hafıza</h3>
@@ -376,6 +376,7 @@ try {
     if (!S.city && J.city) S.city = J.city;
   }
 } catch {}
+if (S.apiKey && ((S.brain === 'gemini' && !S.geminiKey) || (S.brain === 'local' && !store.get('pickedLocal', false)))) S.brain = 'claude';
 const saveSettings = () => store.set('settings', S);
 let history = store.get('history', []); // [{role:'user'|'assistant', content:string}]
 
@@ -943,6 +944,7 @@ function englishVoice() {
   const en = voices.filter(v => /^en/i.test(v.lang));
   const fem = /emily|moira|sonia|libby|maisie|kate|serena|fiona|samantha|karen|tessa|victoria|ava|emma|jenny|aria|female/i;
   return en.find(v => /en-IE/i.test(v.lang) && /natural|online/i.test(v.name) && fem.test(v.name))
+    || en.find(v => /moira|en-IE/i.test(v.name + v.lang) && /premium|enhanced|gelişmiş/i.test(v.name))
     || en.find(v => /en-IE/i.test(v.lang) && fem.test(v.name)) || en.find(v => /moira/i.test(v.name)) || en.find(v => /en-IE/i.test(v.lang))
     || en.find(v => /en-GB/i.test(v.lang) && /natural|online/i.test(v.name) && fem.test(v.name)) || en.find(v => fem.test(v.name)) || en[0];
 }
@@ -2030,7 +2032,7 @@ function voicesReady(ms = 1500) {
 }
 // Microsoft Edge'deki "Online (Natural)" Türkçe erkek sesi (Ahmet) — insana çok yakın, ücretsiz
 const naturalMale = () => voices.find(v => /^tr/i.test(v.lang) && /natural|online|neural/i.test(v.name) && /emel|female|kadın/i.test(v.name)); // FRIDAY: kadın sesi (Edge'de Emel)
-const anyTurkish = () => { const tr = voices.filter(v => /^tr/i.test(v.lang)); return naturalMale() || tr.find(v => /yelda|emel|seda|filiz|female|kadın/i.test(v.name)) || tr.find(v => !/ahmet|cem|tolga|male/i.test(v.name)) || tr[0]; };
+const anyTurkish = () => { const tr = voices.filter(v => /^tr/i.test(v.lang)); return naturalMale() || tr.find(v => /premium|enhanced|gelişmiş|yüksek kalite/i.test(v.name) && !/ahmet|cem|tolga|male/i.test(v.name)) || tr.find(v => /yelda|emel|seda|filiz|female|kadın/i.test(v.name)) || tr.find(v => !/ahmet|cem|tolga|male/i.test(v.name)) || tr[0]; };
 
 /* --- Gemini sesi: en gerçekçi (Gemini anahtarı gerekir) --- */
 function b64ToBytes(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
@@ -2199,7 +2201,7 @@ const Voice = {
         this.why = /429|quota|exhaust|limit/i.test(m) ? 'Gemini ses kotası doldu (günlük ücretsiz sınır), yarın düzelir'
           : /40[03]|key|API_KEY|permission/i.test(m) ? 'Gemini anahtarı kabul edilmedi, Ayarlar’dan kontrol et' : 'Gemini sesine bağlanılamadı (' + m.slice(0, 60) + ')';
       }
-    } else if (S.voice === 'auto' || S.voice.startsWith('gemini:')) this.why = 'Gemini anahtarı yok — gerçekçi ses için Ayarlar’a Gemini anahtarını gir';
+    } else if (S.voice === 'auto' || S.voice.startsWith('gemini:')) this.why = 'Gerçekçi kadın sesi için Ayarlar’a ücretsiz Gemini anahtarı gir (beyin Claude kalabilir, Gemini sadece sesi yapar)';
     if ((S.voice === 'auto' || S.voice === 'natural') && naturalMale()) { this.mode = 'natural'; return 'Doğal kadın sesi · ' + naturalMale().name.replace(/Microsoft |\s*-.*$/g, '') + (this.why ? ' — ' + this.why : ''); }
     // (Piper'da Türkçe kadın sesi yok → FRIDAY cihazın kadın sesini kullanır)
     this.mode = 'system';
@@ -2588,14 +2590,14 @@ function fillSettings() {
 function brainRows() {
   const b = $('#sBrain').value;
   $('#rowKey').classList.toggle('hidden', b !== 'claude');
-  $('#rowGemini').classList.toggle('hidden', b !== 'gemini');
+  $('#rowGemini').classList.remove('hidden'); // Gemini anahtarı her zaman görünsün: Claude ile de gerçekçi ses için kullanılır
   $('#rowLocal').classList.toggle('hidden', b !== 'local');
 }
 $('#sBrain').addEventListener('change', brainRows);
 $('#sSens').addEventListener('input', () => { $('#sensVal').textContent = $('#sSens').value + '/10'; S.sens = +$('#sSens').value; });
 $('#btnSave').addEventListener('click', () => {
   const before = JSON.stringify([S.whisper, S.brain, S.localModel, S.voice, S.geminiKey, S.apiKey]);
-  S.listen = $('#sListen').value; S.whisper = $('#sWhisper').value; S.brain = $('#sBrain').value; S.localModel = $('#sLocal').value;
+  S.listen = $('#sListen').value; S.whisper = $('#sWhisper').value; S.brain = $('#sBrain').value; S.localModel = $('#sLocal').value; store.set('pickedLocal', S.brain === 'local');
   S.sens = +$('#sSens').value; S.claudeModel = $('#sClaudeModel').value;
   S.speechLang = $('#sSpeechLang').value;
   if (S.speechLang !== 'auto') setConvLang(S.speechLang);
